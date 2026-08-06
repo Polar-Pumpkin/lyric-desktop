@@ -32,11 +32,23 @@ public sealed class ConfigStore
         try
         {
             var json = File.ReadAllText(_path);
-            return JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? AppConfig.CreateDefault();
+            var config = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? AppConfig.CreateDefault();
+            Normalize(config);
+            return config;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
             return AppConfig.CreateDefault();
+        }
+    }
+
+    private static void Normalize(AppConfig config)
+    {
+        config.Elements ??= new List<ElementConfig>();
+        foreach (var element in config.Elements)
+        {
+            element.FontFamily ??= ElementConfig.DefaultFontFamily;
+            element.FontColor ??= ElementConfig.DefaultFontColor;
         }
     }
 

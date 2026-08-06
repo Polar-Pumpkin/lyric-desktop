@@ -58,6 +58,9 @@ public partial class MainWindow : Window
 
     public event EventHandler<string>? BalloonRequested;
 
+    /// <summary>Raised whenever edit mode is entered or exited (tray toggle or Esc).</summary>
+    public event EventHandler<bool>? EditModeChanged;
+
     public MainWindow(
         AppConfig config,
         ConfigStore configStore,
@@ -100,7 +103,13 @@ public partial class MainWindow : Window
 
     public void SetEditMode(bool enabled)
     {
+        if (_editMode == enabled)
+        {
+            return;
+        }
+
         _editMode = enabled;
+        EditModeChanged?.Invoke(this, enabled);
         EditPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         if (!enabled)
         {
@@ -248,15 +257,11 @@ public partial class MainWindow : Window
         Canvas.SetLeft(visual.Root, config.X);
         Canvas.SetTop(visual.Root, config.Y);
 
-        if (!_ypmAvailable || _lastPoll?.TrackId is null || !config.Visible)
-        {
-            visual.Root.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            visual.Root.Visibility = Visibility.Visible;
-        }
+        visual.Root.Visibility = ShouldShowElement(visual) ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private bool ShouldShowElement(TitleArtistVisual visual)
+        => _ypmAvailable && _lastPoll?.TrackId is not null && visual.Config.Visible;
 
     private static Brush ParseColor(string value)
     {
@@ -337,9 +342,7 @@ public partial class MainWindow : Window
         {
             visual.TitleText.Text = displayText;
             visual.ArtistText.Text = artistText;
-            visual.Root.Visibility = hasTrack && visual.Config.Visible
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            visual.Root.Visibility = ShouldShowElement(visual) ? Visibility.Visible : Visibility.Collapsed;
         }
     }
 
@@ -347,8 +350,9 @@ public partial class MainWindow : Window
     {
         foreach (var visual in _titleArtistVisuals)
         {
-            var configVisible = visible && visual.Config.Visible && _lastPoll?.TrackId is not null;
-            visual.Root.Visibility = configVisible ? Visibility.Visible : Visibility.Collapsed;
+            visual.Root.Visibility = visible && ShouldShowElement(visual)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
     }
 

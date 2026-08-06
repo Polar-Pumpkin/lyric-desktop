@@ -11,15 +11,18 @@ public static class ElementTypes
 /// </summary>
 public sealed class ElementConfig
 {
+    internal const string DefaultFontFamily = "Microsoft YaHei UI";
+    internal const string DefaultFontColor = "#FFFFFFFF";
+
     public string Id { get; set; } = "";
     public string Type { get; set; } = ElementTypes.TitleArtist;
     public bool Visible { get; set; } = true;
     public double X { get; set; }
     public double Y { get; set; }
     public double Opacity { get; set; } = 1.0;
-    public string FontFamily { get; set; } = "Microsoft YaHei UI";
+    public string FontFamily { get; set; } = DefaultFontFamily;
     public double FontSize { get; set; } = 28;
-    public string FontColor { get; set; } = "#FFFFFFFF";
+    public string FontColor { get; set; } = DefaultFontColor;
 }
 
 public sealed class AppConfig

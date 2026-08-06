@@ -118,6 +118,10 @@ public partial class App : Application
     {
         var editModeItem = new ToolStripMenuItem("编辑模式") { CheckOnClick = true };
         editModeItem.CheckedChanged += (_, _) => _window?.SetEditMode(editModeItem.Checked);
+        if (_window is not null)
+        {
+            _window.EditModeChanged += (_, enabled) => editModeItem.Checked = enabled;
+        }
 
         var exitItem = new ToolStripMenuItem("退出");
         exitItem.Click += (_, _) => Shutdown();

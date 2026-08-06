@@ -110,4 +110,32 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal(1.0, element.Opacity);
         Assert.Equal(28, element.FontSize);
     }
+
+    [Fact]
+    public void Load_WhenElementsNull_TreatsAsEmptyList()
+    {
+        File.WriteAllText(_store.Path, """
+            { "version": 1, "elements": null }
+            """);
+
+        var config = _store.Load();
+
+        Assert.Equal(AppConfig.CurrentVersion, config.Version);
+        Assert.Empty(config.Elements);
+    }
+
+    [Fact]
+    public void Load_WhenNullableFieldsNull_FallsBackToDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            {
+              "elements": [ { "id": "el-1", "fontFamily": null, "fontColor": null } ]
+            }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal("Microsoft YaHei UI", element.FontFamily);
+        Assert.Equal("#FFFFFFFF", element.FontColor);
+    }
 }
