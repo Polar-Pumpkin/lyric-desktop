@@ -1,0 +1,113 @@
+using LyricOverlay.Core.Configuration;
+
+namespace LyricOverlay.Core.Tests;
+
+public sealed class ConfigStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "lyric-overlay-tests", Guid.NewGuid().ToString("N"));
+    private readonly ConfigStore _store;
+
+    public ConfigStoreTests()
+    {
+        Directory.CreateDirectory(_dir);
+        _store = new ConfigStore(Path.Combine(_dir, "config.json"));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir))
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_WhenFileMissing_ReturnsDefaults()
+    {
+        var config = _store.Load();
+
+        Assert.Equal(AppConfig.CurrentVersion, config.Version);
+        Assert.Empty(config.Elements);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsAllFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ElementConfig
+        {
+            Id = "el-1",
+            Type = "TitleArtist",
+            Visible = false,
+            X = 123.5,
+            Y = 456.25,
+            Opacity = 0.7,
+            FontFamily = "Segoe UI",
+            FontSize = 42,
+            FontColor = "#FF112233",
+        });
+
+        _store.Save(config);
+        var loaded = _store.Load();
+
+        Assert.Equal(config.Version, loaded.Version);
+        var element = Assert.Single(loaded.Elements);
+        Assert.Equal("el-1", element.Id);
+        Assert.Equal("TitleArtist", element.Type);
+        Assert.False(element.Visible);
+        Assert.Equal(123.5, element.X);
+        Assert.Equal(456.25, element.Y);
+        Assert.Equal(0.7, element.Opacity);
+        Assert.Equal("Segoe UI", element.FontFamily);
+        Assert.Equal(42, element.FontSize);
+        Assert.Equal("#FF112233", element.FontColor);
+    }
+
+    [Fact]
+    public void Load_WhenJsonCorrupt_ReturnsDefaults()
+    {
+        File.WriteAllText(_store.Path, "{ not valid json !!!");
+
+        var config = _store.Load();
+
+        Assert.Equal(AppConfig.CurrentVersion, config.Version);
+        Assert.Empty(config.Elements);
+    }
+
+    [Fact]
+    public void Load_ToleratesUnknownFields()
+    {
+        File.WriteAllText(_store.Path, """
+            {
+              "version": 1,
+              "unknownField": 42,
+              "elements": [
+                { "id": "el-1", "type": "TitleArtist", "surprise": true }
+              ]
+            }
+            """);
+
+        var config = _store.Load();
+
+        var element = Assert.Single(config.Elements);
+        Assert.Equal("el-1", element.Id);
+        Assert.Equal("TitleArtist", element.Type);
+    }
+
+    [Fact]
+    public void Load_WhenFieldsMissing_KeepsPropertyDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            {
+              "elements": [ { "id": "el-1" } ]
+            }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal("TitleArtist", element.Type);
+        Assert.True(element.Visible);
+        Assert.Equal(1.0, element.Opacity);
+        Assert.Equal(28, element.FontSize);
+    }
+}

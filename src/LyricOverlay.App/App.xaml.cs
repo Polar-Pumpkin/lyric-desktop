@@ -1,0 +1,138 @@
+﻿using System.IO;
+using System.Net.Http;
+using System.Windows;
+using System.Windows.Forms;
+using LyricOverlay.Core.Configuration;
+using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.YesPlayMusic;
+using Application = System.Windows.Application;
+namespace LyricOverlay.App;
+
+/// <summary>
+/// Application bootstrap: single-instance guard, tray icon, config and dependency wiring.
+/// </summary>
+public partial class App : Application
+{
+    private const string SingleInstanceMutexName = @"Local\LyricOverlay.SingleInstance";
+    private const string WakeEventName = @"Local\LyricOverlay.WakeEvent";
+
+    /// <summary>
+    /// Multiplier from the raw position unit reported by YPM's /player endpoint to seconds.
+    /// TODO(measure): confirm the unit with one real curl against a running YesPlayMusic,
+    /// then flip this to e.g. 0.001 if it reports milliseconds.
+    /// </summary>
+    private const double ProgressPositionToSecondsScale = 1.0;
+
+    private Mutex? _mutex;
+    private bool _ownsMutex;
+    private EventWaitHandle? _wakeEvent;
+    private CancellationTokenSource? _wakeCts;
+    private NotifyIcon? _trayIcon;
+    private MainWindow? _window;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _mutex = new Mutex(true, SingleInstanceMutexName, out _ownsMutex);
+        _wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, WakeEventName);
+        if (!_ownsMutex)
+        {
+            _wakeEvent.Set();
+            Shutdown();
+            return;
+        }
+
+        _wakeCts = new CancellationTokenSource();
+        _ = Task.Run(() => ListenForWake(_wakeCts.Token));
+
+        var configStore = new ConfigStore(ConfigPath);
+        var config = configStore.Load();
+
+        var client = new PlayerApiClient(new HttpClient());
+        var tracker = new ProgressTracker(SystemClock.Instance, ProgressPositionToSecondsScale);
+
+        _window = new MainWindow(config, configStore, client, tracker, SystemClock.Instance);
+        _window.BalloonRequested += (_, message) =>
+            _trayIcon?.ShowBalloonTip(3000, "LyricOverlay", message, ToolTipIcon.Info);
+
+        CreateTrayIcon();
+        _window.Show();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _wakeCts?.Cancel();
+        _window?.DisposePolling();
+        _window?.SaveConfig();
+
+        if (_trayIcon is not null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+
+        _wakeEvent?.Dispose();
+        if (_ownsMutex)
+        {
+            _mutex?.ReleaseMutex();
+        }
+
+        _mutex?.Dispose();
+        base.OnExit(e);
+    }
+
+    private static string ConfigPath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "LyricOverlay",
+            "config.json");
+
+    private void ListenForWake(CancellationToken ct)
+    {
+        while (true)
+        {
+            try
+            {
+                var wakeHandle = _wakeEvent ?? throw new ObjectDisposedException(WakeEventName);
+                var index = WaitHandle.WaitAny(new[] { wakeHandle, ct.WaitHandle });
+                if (index == 1)
+                {
+                    return;
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+
+            Dispatcher.Invoke(() =>
+            {
+                _window?.WakeUp();
+                _trayIcon?.ShowBalloonTip(2000, "LyricOverlay", "已在运行，窗口已前置", ToolTipIcon.Info);
+            });
+        }
+    }
+
+    private void CreateTrayIcon()
+    {
+        var editModeItem = new ToolStripMenuItem("编辑模式") { CheckOnClick = true };
+        editModeItem.CheckedChanged += (_, _) => _window?.SetEditMode(editModeItem.Checked);
+
+        var exitItem = new ToolStripMenuItem("退出");
+        exitItem.Click += (_, _) => Shutdown();
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(editModeItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(exitItem);
+
+        _trayIcon = new NotifyIcon
+        {
+            Icon = System.Drawing.SystemIcons.Application,
+            Text = "LyricOverlay",
+            ContextMenuStrip = menu,
+            Visible = true,
+        };
+    }
+}
