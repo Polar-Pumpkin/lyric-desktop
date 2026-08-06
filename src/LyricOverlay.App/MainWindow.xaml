@@ -50,28 +50,63 @@
                     <TextBlock x:Name="OpacityValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <TextBlock Text="字号" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                    <Slider x:Name="FontSizeSlider" Minimum="8" Maximum="120"
-                            Width="130"
-                            ValueChanged="FontSizeSlider_ValueChanged" />
-                    <TextBlock x:Name="FontSizeValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                <StackPanel x:Name="FontPanelSection">
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="字号" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <Slider x:Name="FontSizeSlider" Minimum="8" Maximum="120"
+                                Width="130"
+                                ValueChanged="FontSizeSlider_ValueChanged" />
+                        <TextBlock x:Name="FontSizeValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="字体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <ComboBox x:Name="FontFamilyCombo" IsEditable="True" Width="180"
+                                  SelectionChanged="FontFamilyCombo_SelectionChanged"
+                                  KeyDown="FontFamilyCombo_KeyDown" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="颜色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <TextBox x:Name="FontColorBox" Width="120"
+                                 KeyDown="FontColorBox_KeyDown"
+                                 LostFocus="FontColorBox_LostFocus" />
+                        <Border x:Name="FontColorSwatch" Width="20" Height="20" CornerRadius="4"
+                                Margin="8,0,0,0" BorderBrush="#88FFFFFF" BorderThickness="1" />
+                    </StackPanel>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <TextBlock Text="字体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                    <ComboBox x:Name="FontFamilyCombo" IsEditable="True" Width="180"
-                              SelectionChanged="FontFamilyCombo_SelectionChanged"
-                              KeyDown="FontFamilyCombo_KeyDown" />
+                <StackPanel x:Name="CoverPanelSection" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <Slider x:Name="WidthSlider" Minimum="40" Maximum="800" Width="130"
+                                ValueChanged="WidthSlider_ValueChanged" />
+                        <TextBlock x:Name="WidthValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <Slider x:Name="HeightSlider" Minimum="40" Maximum="800" Width="130"
+                                ValueChanged="HeightSlider_ValueChanged" />
+                        <TextBlock x:Name="HeightValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                    </StackPanel>
                 </StackPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <TextBlock Text="颜色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                    <TextBox x:Name="FontColorBox" Width="120"
-                             KeyDown="FontColorBox_KeyDown"
-                             LostFocus="FontColorBox_LostFocus" />
-                    <Border x:Name="FontColorSwatch" Width="20" Height="20" CornerRadius="4"
-                            Margin="8,0,0,0" BorderBrush="#88FFFFFF" BorderThickness="1" />
+                <StackPanel x:Name="ProgressPanelSection" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="显示进度条" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <CheckBox x:Name="ShowProgressBarCheck" VerticalAlignment="Center"
+                                  Checked="ShowProgressBarCheck_Checked"
+                                  Unchecked="ShowProgressBarCheck_Unchecked" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <Slider x:Name="BarWidthSlider" Minimum="60" Maximum="2000" Width="130"
+                                ValueChanged="BarWidthSlider_ValueChanged" />
+                        <TextBlock x:Name="BarWidthValueText" Width="40" TextAlignment="Right"
+                                   Foreground="#DDDDDD" />
+                    </StackPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="LyricsPanelSection" Visibility="Collapsed">

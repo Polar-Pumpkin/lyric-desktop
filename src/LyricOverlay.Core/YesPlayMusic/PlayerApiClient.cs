@@ -73,13 +73,14 @@ public sealed class PlayerApiClient
 
         var trackElement = track.Value;
         var id = ReadTrackId(trackElement);
-        var title = GetString(trackElement, "title") ?? "";
+        var title = GetString(trackElement, "name") ?? GetString(trackElement, "title") ?? "";
         var artists = ReadArtists(trackElement);
-        var album = GetObject(trackElement, "album");
+        var album = GetObject(trackElement, "al") ?? GetObject(trackElement, "album");
         var albumName = album is null ? null : GetString(album.Value, "name");
         var picUrl = album is null ? null : GetString(album.Value, "picUrl");
         var positionRaw = ReadPosition(root);
-        return new PlayerPoll(id, title, artists, albumName, picUrl, positionRaw);
+        var durationRaw = ReadDuration(trackElement);
+        return new PlayerPoll(id, title, artists, albumName, picUrl, positionRaw, durationRaw);
     }
 
     private static string? ReadTrackId(JsonElement track)
@@ -100,10 +101,10 @@ public sealed class PlayerApiClient
     private static IReadOnlyList<string> ReadArtists(JsonElement track)
     {
         var artists = new List<string>();
-        if (track.TryGetProperty("artists", out var artistsElement)
-            && artistsElement.ValueKind == JsonValueKind.Array)
+        var artistsElement = ReadArray(track, "ar") ?? ReadArray(track, "artists");
+        if (artistsElement is not null)
         {
-            foreach (var artist in artistsElement.EnumerateArray())
+            foreach (var artist in artistsElement.Value.EnumerateArray())
             {
                 if (artist.ValueKind == JsonValueKind.String)
                 {
@@ -136,18 +137,34 @@ public sealed class PlayerApiClient
         return artists;
     }
 
+    private static JsonElement? ReadArray(JsonElement parent, string propertyName)
+        => parent.TryGetProperty(propertyName, out var element)
+            && element.ValueKind == JsonValueKind.Array
+            ? element
+            : null;
+
     private static double ReadPosition(JsonElement root)
+        => ReadNumeric(root, "progress");
+
+    private static double ReadDuration(JsonElement track)
     {
-        if (!root.TryGetProperty("progress", out var progress))
+        var dt = ReadNumeric(track, "dt");
+        var duration = ReadNumeric(track, "duration");
+        return dt != 0 ? dt : duration;
+    }
+
+    private static double ReadNumeric(JsonElement parent, string propertyName)
+    {
+        if (!parent.TryGetProperty(propertyName, out var element))
         {
             return 0;
         }
 
-        return progress.ValueKind switch
+        return element.ValueKind switch
         {
-            JsonValueKind.Number => progress.TryGetDouble(out var numeric) ? numeric : 0,
+            JsonValueKind.Number => element.TryGetDouble(out var numeric) ? numeric : 0,
             JsonValueKind.String => double.TryParse(
-                progress.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0,
+                element.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0,
             _ => 0,
         };
     }

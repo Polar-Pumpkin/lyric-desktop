@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using LyricOverlay.Core.Configuration;
+using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.YesPlayMusic;
@@ -30,11 +31,14 @@ public partial class MainWindow : Window
     private readonly PlayerApiClient _client;
     private readonly ProgressTracker _tracker;
     private readonly LyricsResolver _lyricsResolver;
+    private readonly CoverImageCache _coverCache;
     private readonly IClock _clock;
 
     private readonly List<OverlayVisual> _visuals = new();
     private readonly List<TitleArtistVisual> _titleArtistVisuals = new();
     private readonly List<VerticalLyricsVisual> _lyricsVisuals = new();
+    private readonly List<CoverVisual> _coverVisuals = new();
+    private readonly List<ProgressVisual> _progressVisuals = new();
     private readonly List<string> _fontChoices = new()
     {
         "Microsoft YaHei UI",
@@ -67,7 +71,8 @@ public partial class MainWindow : Window
         PlayerApiClient client,
         ProgressTracker tracker,
         LyricsResolver lyricsResolver,
-        IClock clock)
+        IClock clock,
+        CoverImageCache coverCache)
     {
         InitializeComponent();
         _config = config;
@@ -76,6 +81,7 @@ public partial class MainWindow : Window
         _tracker = tracker;
         _lyricsResolver = lyricsResolver;
         _clock = clock;
+        _coverCache = coverCache;
 
         var workArea = SystemParameters.WorkArea;
         Left = workArea.Left;
@@ -181,6 +187,32 @@ public partial class MainWindow : Window
             changed = true;
         }
 
+        if (!_config.Elements.Any(element => element.Type == ElementTypes.Cover))
+        {
+            _config.Elements.Add(new ElementConfig
+            {
+                Id = "cover-1",
+                Type = ElementTypes.Cover,
+                X = workArea.Width - CoverVisual.DefaultSize - 40,
+                Y = 40,
+                Width = CoverVisual.DefaultSize,
+                Height = CoverVisual.DefaultSize,
+            });
+            changed = true;
+        }
+
+        if (!_config.Elements.Any(element => element.Type == ElementTypes.Progress))
+        {
+            _config.Elements.Add(new ElementConfig
+            {
+                Id = "progress-1",
+                Type = ElementTypes.Progress,
+                X = workArea.Width / 2 - ElementConfig.DefaultBarWidth / 2,
+                Y = workArea.Height * 0.82,
+            });
+            changed = true;
+        }
+
         if (changed)
         {
             SaveConfig();
@@ -206,6 +238,14 @@ public partial class MainWindow : Window
             {
                 _lyricsVisuals.Add(lyrics);
             }
+            else if (visual is CoverVisual cover)
+            {
+                _coverVisuals.Add(cover);
+            }
+            else if (visual is ProgressVisual progress)
+            {
+                _progressVisuals.Add(progress);
+            }
 
             OverlayCanvas.Children.Add(visual.Root);
             visual.ApplyConfig();
@@ -216,20 +256,29 @@ public partial class MainWindow : Window
     {
         ElementTypes.TitleArtist => new TitleArtistVisual(element, OverlayCanvas, SaveConfig),
         ElementTypes.VerticalLyrics => new VerticalLyricsVisual(element, OverlayCanvas, SaveConfig),
+        ElementTypes.Cover => new CoverVisual(element, OverlayCanvas, SaveConfig, _coverCache),
+        ElementTypes.Progress => new ProgressVisual(element, OverlayCanvas, SaveConfig),
         _ => null,
     };
 
     private void OnFrameRendering(object? sender, EventArgs e)
     {
-        if (_lastPoll?.TrackId is null)
+        var poll = _lastPoll;
+        if (poll?.TrackId is null)
         {
             return;
         }
 
         var position = _tracker.PositionSecondsAtMonotonic(_clock.MonotonicMs);
+        var duration = poll.DurationRaw * App.DurationToSecondsScale;
         foreach (var visual in _lyricsVisuals)
         {
             visual.UpdateFrame(position);
+        }
+
+        foreach (var visual in _progressVisuals)
+        {
+            visual.UpdateFrame(position, duration);
         }
     }
 
@@ -298,6 +347,11 @@ public partial class MainWindow : Window
         {
             visual.TitleText.Text = displayText;
             visual.ArtistText.Text = artistText;
+        }
+
+        foreach (var visual in _coverVisuals)
+        {
+            visual.SetCoverUrl(poll.PicUrl);
         }
 
         foreach (var visual in _lyricsVisuals)
@@ -419,9 +473,15 @@ public partial class MainWindow : Window
     private void SyncPanel(OverlayVisual visual)
     {
         _loadingPanel = true;
-        var isLyrics = visual.Config.Type == ElementTypes.VerticalLyrics;
+        var type = visual.Config.Type;
+        var isLyrics = type == ElementTypes.VerticalLyrics;
+        var isCover = type == ElementTypes.Cover;
+        var isProgress = type == ElementTypes.Progress;
         SelectedElementLabel.Text = visual.DisplayName;
         LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
+        FontPanelSection.Visibility = isCover ? Visibility.Collapsed : Visibility.Visible;
+        CoverPanelSection.Visibility = isCover ? Visibility.Visible : Visibility.Collapsed;
+        ProgressPanelSection.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
 
         OpacitySlider.Value = visual.Config.Opacity;
         VisibleCheck.IsChecked = visual.Config.Visible;
@@ -437,6 +497,16 @@ public partial class MainWindow : Window
             MaxWidthSlider.Value = visual.Config.MaxWidth;
             ShowTranslationCheck.IsChecked = visual.Config.ShowTranslation;
             CurrentLineScaleSlider.Value = visual.Config.CurrentLineScale;
+        }
+        else if (isCover)
+        {
+            WidthSlider.Value = visual.Config.Width > 0 ? visual.Config.Width : CoverVisual.DefaultSize;
+            HeightSlider.Value = visual.Config.Height > 0 ? visual.Config.Height : CoverVisual.DefaultSize;
+        }
+        else if (isProgress)
+        {
+            ShowProgressBarCheck.IsChecked = visual.Config.ShowProgressBar;
+            BarWidthSlider.Value = visual.Config.BarWidth;
         }
 
         _loadingPanel = false;
@@ -586,6 +656,34 @@ public partial class MainWindow : Window
         {
             selected.Config.CurrentLineScale = CurrentLineScaleSlider.Value;
             CurrentLineScaleValueText.Text = $"{CurrentLineScaleSlider.Value:0.00}";
+        });
+
+    private void WidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.Width = WidthSlider.Value;
+            WidthValueText.Text = $"{WidthSlider.Value:0}";
+        });
+
+    private void HeightSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.Height = HeightSlider.Value;
+            HeightValueText.Text = $"{HeightSlider.Value:0}";
+        });
+
+    private void ShowProgressBarCheck_Checked(object sender, RoutedEventArgs e) => CommitShowProgressBar();
+
+    private void ShowProgressBarCheck_Unchecked(object sender, RoutedEventArgs e) => CommitShowProgressBar();
+
+    private void CommitShowProgressBar()
+        => CommitSelectedConfig(selected => selected.Config.ShowProgressBar = ShowProgressBarCheck.IsChecked == true);
+
+    private void BarWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.BarWidth = BarWidthSlider.Value;
+            BarWidthValueText.Text = $"{BarWidthSlider.Value:0}";
         });
 
     [DllImport("user32.dll")]

@@ -12,9 +12,10 @@ public sealed class PlayerApiClientTests
             {
               "currentTrack": {
                 "id": 123456,
-                "title": "海阔天空",
-                "artists": ["Beyond"],
-                "album": { "name": "乐与怒", "picUrl": "http://p1.music.126.net/cover.jpg" }
+                "name": "海阔天空",
+                "ar": [ { "id": 94779, "name": "Beyond" } ],
+                "al": { "id": 1, "name": "乐与怒", "picUrl": "http://p1.music.126.net/cover.jpg" },
+                "dt": 245400
               },
               "progress": 42.5
             }
@@ -29,6 +30,33 @@ public sealed class PlayerApiClientTests
         Assert.Equal("乐与怒", poll.AlbumName);
         Assert.Equal("http://p1.music.126.net/cover.jpg", poll.PicUrl);
         Assert.Equal(42.5, poll.PositionRaw);
+        Assert.Equal(245400, poll.DurationRaw);
+    }
+
+    [Fact]
+    public async Task GetPlayerAsync_LegacyTrackKeys_AreUsedAsFallback()
+    {
+        var client = MakeClient(_ => JsonResponse("""
+            {
+              "currentTrack": {
+                "id": 1,
+                "title": "老字段",
+                "artists": ["Old Artist"],
+                "album": { "name": "旧专辑", "picUrl": "http://old/cover.jpg" },
+                "duration": 180000
+              },
+              "progress": 0
+            }
+            """));
+
+        var poll = await client.GetPlayerAsync(CancellationToken.None);
+
+        Assert.NotNull(poll);
+        Assert.Equal("老字段", poll.Title);
+        Assert.Equal(new[] { "Old Artist" }, poll.Artists);
+        Assert.Equal("旧专辑", poll.AlbumName);
+        Assert.Equal("http://old/cover.jpg", poll.PicUrl);
+        Assert.Equal(180000, poll.DurationRaw);
     }
 
     [Fact]
@@ -81,6 +109,38 @@ public sealed class PlayerApiClientTests
 
         Assert.NotNull(poll);
         Assert.Equal(12.75, poll.PositionRaw);
+    }
+
+    [Fact]
+    public async Task GetPlayerAsync_StringDuration_ParsesWithInvariantCulture()
+    {
+        var client = MakeClient(_ => JsonResponse("""
+            {
+              "currentTrack": { "id": 1, "title": "t", "duration": "245400" },
+              "progress": 0
+            }
+            """));
+
+        var poll = await client.GetPlayerAsync(CancellationToken.None);
+
+        Assert.NotNull(poll);
+        Assert.Equal(245400, poll.DurationRaw);
+    }
+
+    [Fact]
+    public async Task GetPlayerAsync_TrackWithoutDuration_YieldsZeroDuration()
+    {
+        var client = MakeClient(_ => JsonResponse("""
+            {
+              "currentTrack": { "id": 1, "title": "t" },
+              "progress": 1
+            }
+            """));
+
+        var poll = await client.GetPlayerAsync(CancellationToken.None);
+
+        Assert.NotNull(poll);
+        Assert.Equal(0, poll.DurationRaw);
     }
 
     [Fact]

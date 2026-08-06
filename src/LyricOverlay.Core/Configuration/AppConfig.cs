@@ -2,7 +2,9 @@ namespace LyricOverlay.Core.Configuration;
 
 public static class ElementTypes
 {
+    public const string Cover = "Cover";
     public const string TitleArtist = "TitleArtist";
+    public const string Progress = "Progress";
     public const string VerticalLyrics = "VerticalLyrics";
 }
 
@@ -19,6 +21,9 @@ public sealed class ElementConfig
     public const double DefaultMaxWidth = 1600;
     public const double DefaultCurrentLineScale = 1.15;
 
+    /// <summary>Progress only: default width of the optional progress bar, in DIPs.</summary>
+    public const double DefaultBarWidth = 400;
+
     public string Id { get; set; } = "";
     public string Type { get; set; } = ElementTypes.TitleArtist;
     public bool Visible { get; set; } = true;
@@ -28,6 +33,18 @@ public sealed class ElementConfig
     public string FontFamily { get; set; } = DefaultFontFamily;
     public double FontSize { get; set; } = 28;
     public string FontColor { get; set; } = DefaultFontColor;
+
+    /// <summary>Element size in DIPs; 0 means the type's default size.</summary>
+    public double Width { get; set; }
+
+    /// <summary>Element size in DIPs; 0 means the type's default size.</summary>
+    public double Height { get; set; }
+
+    /// <summary>Progress only: whether the thin progress bar renders below the time text.</summary>
+    public bool ShowProgressBar { get; set; } = true;
+
+    /// <summary>Progress only: width of the progress bar in DIPs.</summary>
+    public double BarWidth { get; set; } = DefaultBarWidth;
 
     /// <summary>Vertical lyrics only: spacing between lyric rows, in DIPs.</summary>
     public double LineSpacing { get; set; } = DefaultLineSpacing;

@@ -166,6 +166,55 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveThenLoad_RoundTripsCoverAndProgressElementFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ElementConfig
+        {
+            Id = "cover-1",
+            Type = "Cover",
+            Width = 320,
+            Height = 240,
+        });
+        config.Elements.Add(new ElementConfig
+        {
+            Id = "progress-1",
+            Type = "Progress",
+            ShowProgressBar = false,
+            BarWidth = 600,
+        });
+
+        _store.Save(config);
+        var loaded = _store.Load();
+
+        Assert.Equal(2, loaded.Elements.Count);
+        var cover = loaded.Elements[0];
+        Assert.Equal("Cover", cover.Type);
+        Assert.Equal(320, cover.Width);
+        Assert.Equal(240, cover.Height);
+
+        var progress = loaded.Elements[1];
+        Assert.Equal("Progress", progress.Type);
+        Assert.False(progress.ShowProgressBar);
+        Assert.Equal(600, progress.BarWidth);
+    }
+
+    [Fact]
+    public void Load_WhenSizeFieldsMissing_ZeroMeansTypeDefault()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Cover" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal(0, element.Width);
+        Assert.Equal(0, element.Height);
+        Assert.True(element.ShowProgressBar);
+        Assert.Equal(400, element.BarWidth);
+    }
+
+    [Fact]
     public void Load_WhenAlignmentNull_FallsBackToCenter()
     {
         File.WriteAllText(_store.Path, """

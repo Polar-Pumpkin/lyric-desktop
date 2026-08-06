@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Forms;
 using LyricOverlay.Core.Configuration;
+using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.YesPlayMusic;
@@ -19,10 +20,16 @@ public partial class App : Application
 
     /// <summary>
     /// Multiplier from the raw position unit reported by YPM's /player endpoint to seconds.
-    /// TODO(measure): confirm the unit with one real curl against a running YesPlayMusic,
-    /// then flip this to e.g. 0.001 if it reports milliseconds.
+    /// Measured with a real curl on 2026-08-06: "progress" is in seconds (e.g. 9.900156),
+    /// so the scale stays 1.0.
     /// </summary>
-    private const double ProgressPositionToSecondsScale = 1.0;
+    internal const double ProgressPositionToSecondsScale = 1.0;
+
+    /// <summary>
+    /// Multiplier from the raw track duration to seconds. Measured with the same curl:
+    /// "currentTrack.dt" is Netease milliseconds (e.g. 167080 for a 2:47 track).
+    /// </summary>
+    internal const double DurationToSecondsScale = 0.001;
 
     private Mutex? _mutex;
     private bool _ownsMutex;
@@ -57,7 +64,14 @@ public partial class App : Application
             new LyricCache(LyricCachePath, LyricCacheTtl),
             new NeteaseLyricsClient(http));
 
-        _window = new MainWindow(config, configStore, client, tracker, lyricsResolver, SystemClock.Instance);
+        _window = new MainWindow(
+            config,
+            configStore,
+            client,
+            tracker,
+            lyricsResolver,
+            SystemClock.Instance,
+            new CoverImageCache(http));
         _window.BalloonRequested += (_, message) =>
             _trayIcon?.ShowBalloonTip(3000, "LyricOverlay", message, ToolTipIcon.Info);
 
