@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Windows;
 using System.Windows.Forms;
 using LyricOverlay.Core.Configuration;
+using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.YesPlayMusic;
 using Application = System.Windows.Application;
@@ -49,10 +50,14 @@ public partial class App : Application
         var configStore = new ConfigStore(ConfigPath);
         var config = configStore.Load();
 
-        var client = new PlayerApiClient(new HttpClient());
+        var http = new HttpClient();
+        var client = new PlayerApiClient(http);
         var tracker = new ProgressTracker(SystemClock.Instance, ProgressPositionToSecondsScale);
+        var lyricsResolver = new LyricsResolver(
+            new LyricCache(LyricCachePath, LyricCacheTtl),
+            new NeteaseLyricsClient(http));
 
-        _window = new MainWindow(config, configStore, client, tracker, SystemClock.Instance);
+        _window = new MainWindow(config, configStore, client, tracker, lyricsResolver, SystemClock.Instance);
         _window.BalloonRequested += (_, message) =>
             _trayIcon?.ShowBalloonTip(3000, "LyricOverlay", message, ToolTipIcon.Info);
 
@@ -87,6 +92,14 @@ public partial class App : Application
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "LyricOverlay",
             "config.json");
+
+    private static string LyricCachePath =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "LyricOverlay",
+            "lyric-cache");
+
+    private static readonly TimeSpan LyricCacheTtl = TimeSpan.FromDays(30);
 
     private void ListenForWake(CancellationToken ct)
     {

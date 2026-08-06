@@ -3,6 +3,7 @@ namespace LyricOverlay.Core.Configuration;
 public static class ElementTypes
 {
     public const string TitleArtist = "TitleArtist";
+    public const string VerticalLyrics = "VerticalLyrics";
 }
 
 /// <summary>
@@ -13,6 +14,10 @@ public sealed class ElementConfig
 {
     internal const string DefaultFontFamily = "Microsoft YaHei UI";
     internal const string DefaultFontColor = "#FFFFFFFF";
+    public const double DefaultLineSpacing = 14;
+    public const string DefaultAlignment = "Center";
+    public const double DefaultMaxWidth = 1600;
+    public const double DefaultCurrentLineScale = 1.15;
 
     public string Id { get; set; } = "";
     public string Type { get; set; } = ElementTypes.TitleArtist;
@@ -23,6 +28,21 @@ public sealed class ElementConfig
     public string FontFamily { get; set; } = DefaultFontFamily;
     public double FontSize { get; set; } = 28;
     public string FontColor { get; set; } = DefaultFontColor;
+
+    /// <summary>Vertical lyrics only: spacing between lyric rows, in DIPs.</summary>
+    public double LineSpacing { get; set; } = DefaultLineSpacing;
+
+    /// <summary>Vertical lyrics only: "Left", "Center", or "Right".</summary>
+    public string Alignment { get; set; } = DefaultAlignment;
+
+    /// <summary>Vertical lyrics only: max lyric width in DIPs (text wraps beyond this).</summary>
+    public double MaxWidth { get; set; } = DefaultMaxWidth;
+
+    /// <summary>Vertical lyrics only: whether translations render under the current line.</summary>
+    public bool ShowTranslation { get; set; } = true;
+
+    /// <summary>Vertical lyrics only: scale factor of the current line relative to other lines.</summary>
+    public double CurrentLineScale { get; set; } = DefaultCurrentLineScale;
 }
 
 public sealed class AppConfig

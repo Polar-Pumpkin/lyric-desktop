@@ -49,6 +49,7 @@ public sealed class ConfigStore
         {
             element.FontFamily ??= ElementConfig.DefaultFontFamily;
             element.FontColor ??= ElementConfig.DefaultFontColor;
+            element.Alignment ??= ElementConfig.DefaultAlignment;
         }
     }
 

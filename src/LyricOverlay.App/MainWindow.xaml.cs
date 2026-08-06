@@ -1,12 +1,12 @@
-﻿using System.Runtime.InteropServices;
+﻿using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
-using System.Windows.Shapes;
 using LyricOverlay.Core.Configuration;
+using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.YesPlayMusic;
 
@@ -29,9 +29,12 @@ public partial class MainWindow : Window
     private readonly ConfigStore _configStore;
     private readonly PlayerApiClient _client;
     private readonly ProgressTracker _tracker;
+    private readonly LyricsResolver _lyricsResolver;
     private readonly IClock _clock;
 
+    private readonly List<OverlayVisual> _visuals = new();
     private readonly List<TitleArtistVisual> _titleArtistVisuals = new();
+    private readonly List<VerticalLyricsVisual> _lyricsVisuals = new();
     private readonly List<string> _fontChoices = new()
     {
         "Microsoft YaHei UI",
@@ -50,11 +53,8 @@ public partial class MainWindow : Window
     private bool _initialPolled;
     private bool _ypmAvailable;
     private PlayerPoll? _lastPoll;
-    private TitleArtistVisual? _selected;
-    private TitleArtistVisual? _dragging;
-    private Point _dragStart;
-    private double _dragOriginX;
-    private double _dragOriginY;
+    private OverlayVisual? _selected;
+    private string? _lyricsTrackId;
 
     public event EventHandler<string>? BalloonRequested;
 
@@ -66,6 +66,7 @@ public partial class MainWindow : Window
         ConfigStore configStore,
         PlayerApiClient client,
         ProgressTracker tracker,
+        LyricsResolver lyricsResolver,
         IClock clock)
     {
         InitializeComponent();
@@ -73,6 +74,7 @@ public partial class MainWindow : Window
         _configStore = configStore;
         _client = client;
         _tracker = tracker;
+        _lyricsResolver = lyricsResolver;
         _clock = clock;
 
         var workArea = SystemParameters.WorkArea;
@@ -83,7 +85,7 @@ public partial class MainWindow : Window
 
         FontFamilyCombo.ItemsSource = _fontChoices;
 
-        SeedDefaultElementIfMissing(workArea);
+        SeedDefaultElementsIfMissing(workArea);
         BuildElementVisuals();
     }
 
@@ -130,10 +132,15 @@ public partial class MainWindow : Window
         ApplyWindowExStyles();
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e) => StartPolling();
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        CompositionTarget.Rendering += OnFrameRendering;
+        StartPolling();
+    }
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        CompositionTarget.Rendering -= OnFrameRendering;
         _pollCts?.Cancel();
         SaveConfig();
     }
@@ -147,138 +154,82 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SeedDefaultElementIfMissing(Rect workArea)
+    private void SeedDefaultElementsIfMissing(Rect workArea)
     {
-        if (_config.Elements.Any(element => element.Type == ElementTypes.TitleArtist))
+        var changed = false;
+        if (!_config.Elements.Any(element => element.Type == ElementTypes.TitleArtist))
         {
-            return;
+            _config.Elements.Add(new ElementConfig
+            {
+                Id = "title-artist-1",
+                Type = ElementTypes.TitleArtist,
+                X = workArea.Width / 2 - 250,
+                Y = workArea.Height * 0.72,
+            });
+            changed = true;
         }
 
-        _config.Elements.Add(new ElementConfig
+        if (!_config.Elements.Any(element => element.Type == ElementTypes.VerticalLyrics))
         {
-            Id = "title-artist-1",
-            Type = ElementTypes.TitleArtist,
-            X = workArea.Width / 2 - 250,
-            Y = workArea.Height * 0.72,
-        });
-        SaveConfig();
+            _config.Elements.Add(new ElementConfig
+            {
+                Id = "vertical-lyrics-1",
+                Type = ElementTypes.VerticalLyrics,
+                X = workArea.Width / 2 - ElementConfig.DefaultMaxWidth / 2,
+                Y = workArea.Height * 0.42,
+            });
+            changed = true;
+        }
+
+        if (changed)
+        {
+            SaveConfig();
+        }
     }
 
     private void BuildElementVisuals()
     {
         foreach (var element in _config.Elements)
         {
-            if (element.Type != ElementTypes.TitleArtist)
+            var visual = CreateVisual(element);
+            if (visual is null)
             {
                 continue;
             }
 
-            var visual = CreateTitleArtistVisual(element);
-            _titleArtistVisuals.Add(visual);
-            OverlayCanvas.Children.Add(visual.Root);
-            ApplyElementConfig(visual);
-        }
-    }
-
-    private TitleArtistVisual CreateTitleArtistVisual(ElementConfig config)
-    {
-        var titleText = new TextBlock
-        {
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextAlignment = TextAlignment.Left,
-        };
-        var artistText = new TextBlock
-        {
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            TextAlignment = TextAlignment.Left,
-        };
-        var contentStack = new StackPanel();
-        contentStack.Children.Add(titleText);
-        contentStack.Children.Add(artistText);
-
-        var content = new Border
-        {
-            Background = Brushes.Transparent,
-            Child = contentStack,
-            Effect = new DropShadowEffect
+            _visuals.Add(visual);
+            if (visual is TitleArtistVisual titleArtist)
             {
-                Color = Colors.Black,
-                BlurRadius = 6,
-                ShadowDepth = 1,
-                Opacity = 0.6,
-            },
-        };
+                _titleArtistVisuals.Add(titleArtist);
+            }
+            else if (visual is VerticalLyricsVisual lyrics)
+            {
+                _lyricsVisuals.Add(lyrics);
+            }
 
-        var selectionBox = new Rectangle
-        {
-            Stroke = new SolidColorBrush(Color.FromArgb(0xFF, 0x44, 0xAA, 0xFF)),
-            StrokeThickness = 1.5,
-            StrokeDashArray = new DoubleCollection { 4, 2 },
-            RadiusX = 3,
-            RadiusY = 3,
-            Margin = new Thickness(-7),
-            IsHitTestVisible = false,
-            Visibility = Visibility.Collapsed,
-        };
-
-        var root = new Grid();
-        root.Children.Add(content);
-        root.Children.Add(selectionBox);
-
-        var visual = new TitleArtistVisual
-        {
-            Config = config,
-            Root = root,
-            SelectionBox = selectionBox,
-            TitleText = titleText,
-            ArtistText = artistText,
-        };
-
-        root.MouseLeftButtonDown += (_, e) => BeginDrag(visual, e);
-        root.MouseMove += (_, e) => ContinueDrag(visual, e);
-        root.MouseLeftButtonUp += (_, _) => EndDrag(visual);
-        return visual;
-    }
-
-    private void ApplyElementConfig(TitleArtistVisual visual)
-    {
-        var config = visual.Config;
-        var brush = ParseColor(config.FontColor);
-        var family = new FontFamily(config.FontFamily);
-
-        visual.TitleText.FontFamily = family;
-        visual.TitleText.FontSize = config.FontSize;
-        visual.TitleText.Foreground = brush;
-        visual.ArtistText.FontFamily = family;
-        visual.ArtistText.FontSize = config.FontSize * 0.7;
-        visual.ArtistText.Foreground = brush;
-
-        visual.Root.Opacity = config.Opacity;
-        Canvas.SetLeft(visual.Root, config.X);
-        Canvas.SetTop(visual.Root, config.Y);
-
-        visual.Root.Visibility = ShouldShowElement(visual) ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private bool ShouldShowElement(TitleArtistVisual visual)
-        => _ypmAvailable && _lastPoll?.TrackId is not null && visual.Config.Visible;
-
-    private static Brush ParseColor(string value)
-    {
-        return TryParseColor(value, out var color) ? new SolidColorBrush(color) : Brushes.White;
-    }
-
-    private static bool TryParseColor(string? value, out Color color)
-    {
-        try
-        {
-            color = (Color)ColorConverter.ConvertFromString(value);
-            return true;
+            OverlayCanvas.Children.Add(visual.Root);
+            visual.ApplyConfig();
         }
-        catch (FormatException)
+    }
+
+    private OverlayVisual? CreateVisual(ElementConfig element) => element.Type switch
+    {
+        ElementTypes.TitleArtist => new TitleArtistVisual(element, OverlayCanvas, SaveConfig),
+        ElementTypes.VerticalLyrics => new VerticalLyricsVisual(element, OverlayCanvas, SaveConfig),
+        _ => null,
+    };
+
+    private void OnFrameRendering(object? sender, EventArgs e)
+    {
+        if (_lastPoll?.TrackId is null)
         {
-            color = Colors.White;
-            return false;
+            return;
+        }
+
+        var position = _tracker.PositionSecondsAtMonotonic(_clock.MonotonicMs);
+        foreach (var visual in _lyricsVisuals)
+        {
+            visual.UpdateFrame(position);
         }
     }
 
@@ -311,7 +262,8 @@ public partial class MainWindow : Window
 
             _initialPolled = true;
             _ypmAvailable = false;
-            SetElementsVisible(false);
+            _lastPoll = null;
+            RefreshElementVisibility();
             BalloonRequested?.Invoke(this, "YesPlayMusic 未运行，歌词元素已隐藏");
             return;
         }
@@ -329,6 +281,10 @@ public partial class MainWindow : Window
         {
             ApplyTrack(poll);
         }
+        else if (poll.TrackId is not null)
+        {
+            _lastPoll = poll;
+        }
     }
 
     private void ApplyTrack(PlayerPoll poll)
@@ -342,17 +298,70 @@ public partial class MainWindow : Window
         {
             visual.TitleText.Text = displayText;
             visual.ArtistText.Text = artistText;
-            visual.Root.Visibility = ShouldShowElement(visual) ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        foreach (var visual in _lyricsVisuals)
+        {
+            visual.SetDocument(null);
+        }
+
+        RefreshElementVisibility();
+
+        if (hasTrack)
+        {
+            ResolveLyricsForTrack(poll.TrackId!);
         }
     }
 
-    private void SetElementsVisible(bool visible)
+    private async void ResolveLyricsForTrack(string trackId)
     {
-        foreach (var visual in _titleArtistVisuals)
+        _lyricsTrackId = trackId;
+        var ct = _pollCts?.Token ?? CancellationToken.None;
+        try
         {
-            visual.Root.Visibility = visible && ShouldShowElement(visual)
-                ? Visibility.Visible
-                : Visibility.Collapsed;
+            var resolution = await _lyricsResolver.ResolveAsync(trackId, DateTime.UtcNow, ct);
+            if (ct.IsCancellationRequested || _lyricsTrackId != trackId)
+            {
+                return;
+            }
+
+            if (resolution.Failed)
+            {
+                BalloonRequested?.Invoke(this, "歌词获取失败，歌词已隐藏");
+                return;
+            }
+
+            if (resolution.Document is null)
+            {
+                BalloonRequested?.Invoke(this, "该曲目暂无歌词");
+                return;
+            }
+
+            foreach (var visual in _lyricsVisuals)
+            {
+                visual.SetDocument(resolution.Document);
+            }
+
+            RefreshElementVisibility();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                BalloonRequested?.Invoke(this, "歌词缓存读写失败");
+            }
+        }
+    }
+
+    private void RefreshElementVisibility()
+    {
+        var hasTrack = _lastPoll?.TrackId is not null;
+        foreach (var visual in _visuals)
+        {
+            visual.RefreshVisibility(_ypmAvailable, hasTrack);
         }
     }
 
@@ -381,53 +390,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BeginDrag(TitleArtistVisual visual, MouseButtonEventArgs e)
-    {
-        if (!_editMode)
-        {
-            return;
-        }
-
-        e.Handled = true;
-        _dragging = visual;
-        _dragStart = e.GetPosition(OverlayCanvas);
-        _dragOriginX = visual.Config.X;
-        _dragOriginY = visual.Config.Y;
-        Select(visual);
-        visual.Root.CaptureMouse();
-    }
-
-    private void ContinueDrag(TitleArtistVisual visual, MouseEventArgs e)
-    {
-        if (_dragging is null || _dragging != visual || e.LeftButton != MouseButtonState.Pressed)
-        {
-            return;
-        }
-
-        var current = e.GetPosition(OverlayCanvas);
-        var delta = current - _dragStart;
-        var x = Clamp(_dragOriginX + delta.X, 0, Math.Max(0, OverlayCanvas.ActualWidth - visual.Root.ActualWidth));
-        var y = Clamp(_dragOriginY + delta.Y, 0, Math.Max(0, OverlayCanvas.ActualHeight - visual.Root.ActualHeight));
-        visual.Config.X = x;
-        visual.Config.Y = y;
-        Canvas.SetLeft(visual.Root, x);
-        Canvas.SetTop(visual.Root, y);
-    }
-
-    private void EndDrag(TitleArtistVisual visual)
-    {
-        if (_dragging != visual)
-        {
-            return;
-        }
-
-        _dragging = null;
-        visual.Root.ReleaseMouseCapture();
-        SaveConfig();
-    }
-
-    private static double Clamp(double value, double min, double max) => Math.Min(Math.Max(value, min), max);
-
     private void OverlayCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_editMode && _selected is not null)
@@ -437,13 +399,12 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Select(TitleArtistVisual? visual)
+    private void Select(OverlayVisual? visual)
     {
         _selected = visual;
-        foreach (var candidate in _titleArtistVisuals)
+        foreach (var candidate in _visuals)
         {
-            candidate.SelectionBox.Visibility =
-                _editMode && candidate == visual ? Visibility.Visible : Visibility.Collapsed;
+            candidate.SetSelected(_editMode && candidate == visual);
         }
 
         if (visual is null)
@@ -452,46 +413,76 @@ public partial class MainWindow : Window
             return;
         }
 
-        SyncPanel(visual.Config);
+        SyncPanel(visual);
     }
 
-    private void SyncPanel(ElementConfig config)
+    private void SyncPanel(OverlayVisual visual)
     {
         _loadingPanel = true;
-        SelectedElementLabel.Text = $"标题+作者（{config.Id}）";
-        OpacitySlider.Value = config.Opacity;
-        FontSizeSlider.Value = config.FontSize;
-        FontFamilyCombo.Text = config.FontFamily;
-        FontColorBox.Text = config.FontColor;
-        UpdateColorSwatch(config.FontColor);
+        var isLyrics = visual.Config.Type == ElementTypes.VerticalLyrics;
+        SelectedElementLabel.Text = visual.DisplayName;
+        LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
+
+        OpacitySlider.Value = visual.Config.Opacity;
+        VisibleCheck.IsChecked = visual.Config.Visible;
+        FontSizeSlider.Value = visual.Config.FontSize;
+        FontFamilyCombo.Text = visual.Config.FontFamily;
+        FontColorBox.Text = visual.Config.FontColor;
+        UpdateColorSwatch(visual.Config.FontColor);
+
+        if (isLyrics)
+        {
+            LineSpacingSlider.Value = visual.Config.LineSpacing;
+            AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
+            MaxWidthSlider.Value = visual.Config.MaxWidth;
+            ShowTranslationCheck.IsChecked = visual.Config.ShowTranslation;
+            CurrentLineScaleSlider.Value = visual.Config.CurrentLineScale;
+        }
+
         _loadingPanel = false;
     }
 
-    private void OpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    /// <summary>Runs an edit-panel commit: applies the mutation to the selected element, re-applies
+    /// the element, and persists. Returns false when nothing is selected or the panel is loading.</summary>
+    private bool CommitSelectedConfig(Action<OverlayVisual> apply)
     {
-        if (_loadingPanel || _selected is null)
+        var selected = _selected;
+        if (_loadingPanel || selected is null)
         {
-            return;
+            return false;
         }
 
-        _selected.Config.Opacity = OpacitySlider.Value;
-        ApplyElementConfig(_selected);
-        OpacityValueText.Text = $"{OpacitySlider.Value:0.00}";
+        apply(selected);
+        selected.ApplyConfig();
         SaveConfig();
+        return true;
     }
+
+    private void VisibleCheck_Checked(object sender, RoutedEventArgs e) => CommitVisibility();
+
+    private void VisibleCheck_Unchecked(object sender, RoutedEventArgs e) => CommitVisibility();
+
+    private void CommitVisibility()
+    {
+        if (CommitSelectedConfig(selected => selected.Config.Visible = VisibleCheck.IsChecked == true))
+        {
+            RefreshElementVisibility();
+        }
+    }
+
+    private void OpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.Opacity = OpacitySlider.Value;
+            OpacityValueText.Text = $"{OpacitySlider.Value:0.00}";
+        });
 
     private void FontSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_loadingPanel || _selected is null)
+        => CommitSelectedConfig(selected =>
         {
-            return;
-        }
-
-        _selected.Config.FontSize = FontSizeSlider.Value;
-        ApplyElementConfig(_selected);
-        FontSizeValueText.Text = $"{FontSizeSlider.Value:0}";
-        SaveConfig();
-    }
+            selected.Config.FontSize = FontSizeSlider.Value;
+            FontSizeValueText.Text = $"{FontSizeSlider.Value:0}";
+        });
 
     private void FontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => CommitFontFamily();
 
@@ -506,20 +497,16 @@ public partial class MainWindow : Window
 
     private void CommitFontFamily()
     {
-        if (_loadingPanel || _selected is null)
-        {
-            return;
-        }
-
         var name = FontFamilyCombo.Text?.Trim();
         if (string.IsNullOrEmpty(name))
         {
             return;
         }
 
-        _selected.Config.FontFamily = name;
-        ApplyElementConfig(_selected);
-        SaveConfig();
+        CommitSelectedConfig(selected =>
+        {
+            selected.Config.FontFamily = name;
+        });
     }
 
     private void FontColorBox_KeyDown(object sender, KeyEventArgs e)
@@ -535,32 +522,71 @@ public partial class MainWindow : Window
 
     private void CommitColor()
     {
-        if (_loadingPanel || _selected is null)
-        {
-            return;
-        }
-
         var value = FontColorBox.Text?.Trim();
-        if (!TryParseColor(value, out _))
+        if (!OverlayVisual.TryParseColor(value, out _))
         {
-            FontColorBox.Text = _selected.Config.FontColor;
+            if (_selected is not null)
+            {
+                FontColorBox.Text = _selected.Config.FontColor;
+            }
+
             return;
         }
 
         var color = value!;
-        _selected.Config.FontColor = color;
-        ApplyElementConfig(_selected);
-        UpdateColorSwatch(color);
-        SaveConfig();
+        CommitSelectedConfig(selected =>
+        {
+            selected.Config.FontColor = color;
+            UpdateColorSwatch(color);
+        });
     }
 
     private void UpdateColorSwatch(string color)
     {
-        if (TryParseColor(color, out var parsed))
+        if (OverlayVisual.TryParseColor(color, out var parsed))
         {
             FontColorSwatch.Background = new SolidColorBrush(parsed);
         }
     }
+
+    private void LineSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.LineSpacing = LineSpacingSlider.Value;
+            LineSpacingValueText.Text = $"{LineSpacingSlider.Value:0}";
+        });
+
+    private void AlignmentCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (AlignmentCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var value = AlignmentValues[AlignmentCombo.SelectedIndex];
+        CommitSelectedConfig(selected => selected.Config.Alignment = value);
+    }
+
+    private void MaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.MaxWidth = MaxWidthSlider.Value;
+            MaxWidthValueText.Text = $"{MaxWidthSlider.Value:0}";
+        });
+
+    private void ShowTranslationCheck_Checked(object sender, RoutedEventArgs e) => CommitShowTranslation();
+
+    private void ShowTranslationCheck_Unchecked(object sender, RoutedEventArgs e) => CommitShowTranslation();
+
+    private void CommitShowTranslation()
+        => CommitSelectedConfig(selected => selected.Config.ShowTranslation = ShowTranslationCheck.IsChecked == true);
+
+    private void CurrentLineScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.CurrentLineScale = CurrentLineScaleSlider.Value;
+            CurrentLineScaleValueText.Text = $"{CurrentLineScaleSlider.Value:0.00}";
+        });
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
@@ -568,12 +594,5 @@ public partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
-    private sealed class TitleArtistVisual
-    {
-        public required ElementConfig Config { get; init; }
-        public required Grid Root { get; init; }
-        public required Rectangle SelectionBox { get; init; }
-        public required TextBlock TitleText { get; init; }
-        public required TextBlock ArtistText { get; init; }
-    }
+    private static readonly string[] AlignmentValues = { "Left", "Center", "Right" };
 }

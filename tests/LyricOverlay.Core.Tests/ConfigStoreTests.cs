@@ -138,4 +138,42 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal("Microsoft YaHei UI", element.FontFamily);
         Assert.Equal("#FFFFFFFF", element.FontColor);
     }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsLyricsElementFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ElementConfig
+        {
+            Id = "lyrics-1",
+            Type = "VerticalLyrics",
+            LineSpacing = 22,
+            Alignment = "Right",
+            MaxWidth = 1200,
+            ShowTranslation = false,
+            CurrentLineScale = 1.3,
+        });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal("VerticalLyrics", element.Type);
+        Assert.Equal(22, element.LineSpacing);
+        Assert.Equal("Right", element.Alignment);
+        Assert.Equal(1200, element.MaxWidth);
+        Assert.False(element.ShowTranslation);
+        Assert.Equal(1.3, element.CurrentLineScale);
+    }
+
+    [Fact]
+    public void Load_WhenAlignmentNull_FallsBackToCenter()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "alignment": null } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal("Center", element.Alignment);
+    }
 }
