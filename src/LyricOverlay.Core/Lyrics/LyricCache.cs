@@ -25,6 +25,8 @@ public sealed record CachedLyric
 /// <summary>
 /// Persistent per-track lyrics cache. Entries are JSON files named by track id (invalid
 /// filename characters sanitized). Expired, missing, or corrupt entries yield null.
+/// Manual entries live in a separate directory and never expire: they are user-provided
+/// lyrics that must survive until the user replaces them.
 /// </summary>
 public sealed class LyricCache
 {
@@ -38,17 +40,36 @@ public sealed class LyricCache
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 
     private readonly string _directory;
+    private readonly string _manualDirectory;
     private readonly TimeSpan _ttl;
 
     public LyricCache(string directory, TimeSpan ttl)
     {
         _directory = directory;
+        _manualDirectory = Path.Combine(directory, "manual");
         _ttl = ttl;
     }
 
     public CachedLyric? TryGet(string trackId, DateTime utcNow)
     {
-        var path = FilePathFor(trackId);
+        var entry = Read(FilePathFor(_directory, trackId));
+        if (entry is null)
+        {
+            return null;
+        }
+
+        return utcNow - entry.FetchedAtUtc <= _ttl ? entry : null;
+    }
+
+    public void Save(CachedLyric entry) => Write(FilePathFor(_directory, entry.TrackId), entry);
+
+    /// <summary>Manual entries never expire.</summary>
+    public CachedLyric? TryGetManual(string trackId) => Read(FilePathFor(_manualDirectory, trackId));
+
+    public void SaveManual(CachedLyric entry) => Write(FilePathFor(_manualDirectory, entry.TrackId), entry);
+
+    private static CachedLyric? Read(string path)
+    {
         if (!File.Exists(path))
         {
             return null;
@@ -63,7 +84,7 @@ public sealed class LyricCache
                 return null;
             }
 
-            return utcNow - entry.FetchedAtUtc <= _ttl ? entry : null;
+            return entry;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException)
         {
@@ -71,19 +92,18 @@ public sealed class LyricCache
         }
     }
 
-    public void Save(CachedLyric entry)
+    private static void Write(string path, CachedLyric entry)
     {
-        Directory.CreateDirectory(_directory);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var json = JsonSerializer.Serialize(entry, JsonOptions);
-        var path = FilePathFor(entry.TrackId);
         var tempPath = path + ".tmp";
         File.WriteAllText(tempPath, json);
         File.Move(tempPath, path, overwrite: true);
     }
 
-    private string FilePathFor(string trackId)
+    private static string FilePathFor(string directory, string trackId)
     {
         var sanitized = string.Concat(trackId.Select(c => InvalidFileNameChars.Contains(c) ? '_' : c));
-        return Path.Combine(_directory, sanitized + ".json");
+        return Path.Combine(directory, sanitized + ".json");
     }
 }

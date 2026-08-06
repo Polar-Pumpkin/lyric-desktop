@@ -152,6 +152,19 @@
                                    Foreground="#DDDDDD" />
                     </StackPanel>
                 </StackPanel>
+
+                <Separator Margin="0,10" />
+                <TextBlock Text="歌词管理" FontSize="13" FontWeight="Bold" Foreground="White" />
+                <TextBlock Text="自动获取失败时，可在此粘贴 LRC 应用到当前曲目（持久生效）"
+                           FontSize="11" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,2,0,0" />
+                <TextBlock x:Name="ManualTrackLabel" Text="当前曲目：无"
+                           FontSize="11" Foreground="#AAAAAA" Margin="0,6,0,0" />
+                <TextBox x:Name="ManualLyricsBox" AcceptsReturn="True" TextWrapping="Wrap"
+                         Height="90" Margin="0,6,0,0" FontFamily="Consolas" FontSize="11" />
+                <Button x:Name="ApplyManualLyricsButton" Content="应用歌词到当前曲目"
+                        Click="ApplyManualLyrics_Click" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
+                <TextBlock x:Name="ManualLyricsStatus" Text=""
+                           FontSize="11" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,4,0,0" />
             </StackPanel>
         </Border>
     </Grid>

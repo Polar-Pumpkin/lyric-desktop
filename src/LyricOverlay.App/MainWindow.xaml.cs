@@ -59,6 +59,7 @@ public partial class MainWindow : Window
     private PlayerPoll? _lastPoll;
     private OverlayVisual? _selected;
     private string? _lyricsTrackId;
+    private bool _manualApplied;
 
     public event EventHandler<string>? BalloonRequested;
 
@@ -342,6 +343,7 @@ public partial class MainWindow : Window
         var hasTrack = poll.TrackId is not null;
         var displayText = hasTrack ? poll.Title : "";
         var artistText = hasTrack ? string.Join(" / ", poll.Artists) : "";
+        ManualTrackLabel.Text = hasTrack ? $"当前曲目：{poll.Title}" : "当前曲目：无";
 
         foreach (var visual in _titleArtistVisuals)
         {
@@ -354,27 +356,23 @@ public partial class MainWindow : Window
             visual.SetCoverUrl(poll.PicUrl);
         }
 
-        foreach (var visual in _lyricsVisuals)
-        {
-            visual.SetDocument(null);
-        }
-
-        RefreshElementVisibility();
+        SetLyricsDocument(null);
 
         if (hasTrack)
         {
-            ResolveLyricsForTrack(poll.TrackId!);
+            ResolveLyricsForTrack(new LyricsTrack(poll.TrackId!, poll.Title, artistText));
         }
     }
 
-    private async void ResolveLyricsForTrack(string trackId)
+    private async void ResolveLyricsForTrack(LyricsTrack track)
     {
-        _lyricsTrackId = trackId;
+        _lyricsTrackId = track.TrackId;
+        _manualApplied = false;
         var ct = _pollCts?.Token ?? CancellationToken.None;
         try
         {
-            var resolution = await _lyricsResolver.ResolveAsync(trackId, DateTime.UtcNow, ct);
-            if (ct.IsCancellationRequested || _lyricsTrackId != trackId)
+            var resolution = await _lyricsResolver.ResolveAsync(track, DateTime.UtcNow, ct);
+            if (ct.IsCancellationRequested || _lyricsTrackId != track.TrackId || _manualApplied)
             {
                 return;
             }
@@ -391,12 +389,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            foreach (var visual in _lyricsVisuals)
-            {
-                visual.SetDocument(resolution.Document);
-            }
-
-            RefreshElementVisibility();
+            SetLyricsDocument(resolution.Document);
         }
         catch (OperationCanceledException)
         {
@@ -685,6 +678,38 @@ public partial class MainWindow : Window
             selected.Config.BarWidth = BarWidthSlider.Value;
             BarWidthValueText.Text = $"{BarWidthSlider.Value:0}";
         });
+
+    private void SetLyricsDocument(LyricsDocument? document)
+    {
+        foreach (var visual in _lyricsVisuals)
+        {
+            visual.SetDocument(document);
+        }
+
+        RefreshElementVisibility();
+    }
+
+    private void ApplyManualLyrics_Click(object sender, RoutedEventArgs e)
+    {
+        var poll = _lastPoll;
+        if (poll?.TrackId is null)
+        {
+            ManualLyricsStatus.Text = "当前没有播放曲目，无法应用歌词";
+            return;
+        }
+
+        var document = _lyricsResolver.ApplyManualLyrics(poll.TrackId, ManualLyricsBox.Text, DateTime.UtcNow);
+        if (document is null)
+        {
+            ManualLyricsStatus.Text = "歌词无效：未找到带时间戳的行";
+            return;
+        }
+
+        _manualApplied = true;
+        _lyricsTrackId = poll.TrackId;
+        SetLyricsDocument(document);
+        ManualLyricsStatus.Text = $"已应用到「{poll.Title}」";
+    }
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);

@@ -111,4 +111,52 @@ public sealed class LyricCacheTests : IDisposable
         Assert.NotNull(entry);
         Assert.Equal(trackId, entry.TrackId);
     }
+
+    [Fact]
+    public void SaveManualThenTryGetManual_RoundTrips()
+    {
+        _cache.SaveManual(new CachedLyric
+        {
+            TrackId = "123",
+            Source = "manual",
+            LrcText = "[00:10.00]text",
+            FetchedAtUtc = Now,
+        });
+
+        var entry = _cache.TryGetManual("123");
+
+        Assert.NotNull(entry);
+        Assert.Equal("manual", entry.Source);
+        Assert.Equal("[00:10.00]text", entry.LrcText);
+    }
+
+    [Fact]
+    public void TryGetManual_MissingEntry_ReturnsNull()
+    {
+        Assert.Null(_cache.TryGetManual("123"));
+    }
+
+    [Fact]
+    public void TryGetManual_ExpiredManualEntry_StillValid()
+    {
+        _cache.SaveManual(new CachedLyric { TrackId = "123", Source = "manual", FetchedAtUtc = Now });
+
+        Assert.NotNull(_cache.TryGetManual("123"));
+    }
+
+    [Fact]
+    public void ManualEntry_DoesNotShowUpAsAutoEntry()
+    {
+        _cache.SaveManual(new CachedLyric { TrackId = "123", Source = "manual", LrcText = "x", FetchedAtUtc = Now });
+
+        Assert.Null(_cache.TryGet("123", Now));
+    }
+
+    [Fact]
+    public void AutoEntry_DoesNotShowUpAsManualEntry()
+    {
+        _cache.Save(new CachedLyric { TrackId = "123", Source = "netease", LrcText = "x", FetchedAtUtc = Now });
+
+        Assert.Null(_cache.TryGetManual("123"));
+    }
 }

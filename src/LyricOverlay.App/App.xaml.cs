@@ -62,7 +62,8 @@ public partial class App : Application
         var tracker = new ProgressTracker(SystemClock.Instance, ProgressPositionToSecondsScale);
         var lyricsResolver = new LyricsResolver(
             new LyricCache(LyricCachePath, LyricCacheTtl),
-            new NeteaseLyricsClient(http));
+            new NeteaseLyricsClient(http),
+            new LrclibLyricsClient(http));
 
         _window = new MainWindow(
             config,
