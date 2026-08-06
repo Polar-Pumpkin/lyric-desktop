@@ -50,7 +50,11 @@ public sealed class ConfigStore
             element.FontFamily ??= ElementConfig.DefaultFontFamily;
             element.FontColor ??= ElementConfig.DefaultFontColor;
             element.Alignment ??= ElementConfig.DefaultAlignment;
+            element.KaraokeColor ??= ElementConfig.DefaultKaraokeColor;
+            element.KaraokeRemainingColor ??= ElementConfig.DefaultKaraokeRemainingColor;
         }
+
+        config.TargetDisplayDeviceName ??= "";
     }
 
     public void Save(AppConfig config)

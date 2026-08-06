@@ -6,6 +6,7 @@ public static class ElementTypes
     public const string TitleArtist = "TitleArtist";
     public const string Progress = "Progress";
     public const string VerticalLyrics = "VerticalLyrics";
+    public const string KaraokeLine = "KaraokeLine";
 }
 
 /// <summary>
@@ -20,6 +21,12 @@ public sealed class ElementConfig
     public const string DefaultAlignment = "Center";
     public const double DefaultMaxWidth = 1600;
     public const double DefaultCurrentLineScale = 1.15;
+
+    /// <summary>Karaoke only: default fill color of the swept (completed) part of the line.</summary>
+    public const string DefaultKaraokeColor = "#FFFFB300";
+
+    /// <summary>Karaoke only: default color of the not-yet-swept part of the line.</summary>
+    public const string DefaultKaraokeRemainingColor = "#FFFFFFFF";
 
     /// <summary>Progress only: default width of the optional progress bar, in DIPs.</summary>
     public const double DefaultBarWidth = 400;
@@ -60,6 +67,12 @@ public sealed class ElementConfig
 
     /// <summary>Vertical lyrics only: scale factor of the current line relative to other lines.</summary>
     public double CurrentLineScale { get; set; } = DefaultCurrentLineScale;
+
+    /// <summary>Karaoke only: fill color of the swept (completed) part of the line.</summary>
+    public string KaraokeColor { get; set; } = DefaultKaraokeColor;
+
+    /// <summary>Karaoke only: color of the not-yet-swept part of the line.</summary>
+    public string KaraokeRemainingColor { get; set; } = DefaultKaraokeRemainingColor;
 }
 
 public sealed class AppConfig
@@ -68,6 +81,19 @@ public sealed class AppConfig
 
     public int Version { get; set; } = CurrentVersion;
     public List<ElementConfig> Elements { get; set; } = new();
+
+    /// <summary>
+    /// Global: device name of the target display (WinForms Screen.DeviceName);
+    /// empty means the primary display. The overlay window and element coordinates move to
+    /// this display when it changes.
+    /// </summary>
+    public string TargetDisplayDeviceName { get; set; } = "";
+
+    /// <summary>Global: whether translations render under lyric lines on all lyrics elements.</summary>
+    public bool ShowTranslation { get; set; } = true;
+
+    /// <summary>Global: whether the app starts with Windows (registry Run key). Default off.</summary>
+    public bool AutoStart { get; set; }
 
     public static AppConfig CreateDefault() => new();
 }

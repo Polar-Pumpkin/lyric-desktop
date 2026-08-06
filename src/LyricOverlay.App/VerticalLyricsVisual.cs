@@ -13,12 +13,11 @@ namespace LyricOverlay.App;
 /// follows the extrapolated playback position, so it is smooth and stops on pause. The current
 /// line's scale and highlight ease in gradually when the active line changes.
 /// </summary>
-public sealed class VerticalLyricsVisual : OverlayVisual
+public sealed class VerticalLyricsVisual : LyricsVisualBase
 {
     private const double ViewportHeight = 560;
     private const int SlotsBeforeAndAfter = 8;
     private const double InactiveOpacity = 0.35;
-    private const double TranslationFontScale = 0.55;
     private const double EaseStepPerFrame = 0.25;
     private const double EaseSettleEpsilon = 0.001;
 
@@ -30,7 +29,6 @@ public sealed class VerticalLyricsVisual : OverlayVisual
     private readonly double[] _easedScale;
     private readonly double[] _easedOpacity;
 
-    private LyricsDocument? _document;
     private int _currentIndex = -1;
     private int _windowStart;
     private double _totalHeight;
@@ -70,29 +68,34 @@ public sealed class VerticalLyricsVisual : OverlayVisual
 
     public override string DisplayName => $"多行歌词（{Config.Id}）";
 
-    public override bool HasContent => _document is not null;
-
-    /// <summary>Sets the lyrics to display; null hides the element.</summary>
-    public void SetDocument(LyricsDocument? document)
+    protected override void OnDocumentChanged()
     {
-        _document = document;
         _currentIndex = -1;
-        if (document is not null)
+        if (Document is not null)
         {
             ApplyConfig();
+        }
+    }
+
+    protected override void RefreshTranslations()
+    {
+        if (Document is not null && _currentIndex >= 0)
+        {
+            ApplyTargets();
+            Relayout();
         }
     }
 
     /// <summary>Frame hook: eases the highlight transition and repositions the stack so the current line stays centered.</summary>
     public void UpdateFrame(double positionSeconds)
     {
-        var document = _document;
+        var document = Document;
         if (document is null || document.Lines.Count == 0 || Root.Visibility != Visibility.Visible)
         {
             return;
         }
 
-        var (index, fraction) = Locate(positionSeconds, document.Lines);
+        var (index, fraction) = LyricLineLocator.Locate(positionSeconds, document.Lines);
         if (index != _currentIndex)
         {
             _currentIndex = index;
@@ -129,7 +132,7 @@ public sealed class VerticalLyricsVisual : OverlayVisual
             slot.Panel.Width = Viewport.Width;
         }
 
-        if (_document is not null && _currentIndex >= 0)
+        if (Document is not null && _currentIndex >= 0)
         {
             ApplyTargets();
             Relayout();
@@ -142,7 +145,7 @@ public sealed class VerticalLyricsVisual : OverlayVisual
     /// </summary>
     private void ApplyTargets()
     {
-        var document = _document!;
+        var document = Document!;
         var lines = document.Lines;
         var windowEnd = Math.Min(lines.Count - 1, _currentIndex + SlotsBeforeAndAfter);
 
@@ -178,7 +181,7 @@ public sealed class VerticalLyricsVisual : OverlayVisual
             slot.TargetScale = targetScale;
             slot.TargetOpacity = targetOpacity;
 
-            var hasTranslation = isCurrent && Config.ShowTranslation && line.Translation is not null;
+            var hasTranslation = isCurrent && GlobalShowTranslation && Config.ShowTranslation && line.Translation is not null;
             slot.TranslationText.FontFamily = fontFamily;
             slot.TranslationText.Foreground = brush;
             slot.TranslationText.TextAlignment = alignment;
@@ -242,33 +245,6 @@ public sealed class VerticalLyricsVisual : OverlayVisual
         }
 
         _totalHeight = cursor > 0 ? cursor - Config.LineSpacing : 0;
-    }
-
-    private static (int Index, double Fraction) Locate(double positionSeconds, IReadOnlyList<LyricLine> lines)
-    {
-        if (positionSeconds <= lines[0].TimeSeconds)
-        {
-            return (0, 0);
-        }
-
-        for (var i = lines.Count - 1; i >= 0; i--)
-        {
-            if (lines[i].TimeSeconds <= positionSeconds)
-            {
-                if (i >= lines.Count - 1)
-                {
-                    return (i, 1);
-                }
-
-                var duration = lines[i + 1].TimeSeconds - lines[i].TimeSeconds;
-                var fraction = duration > 0
-                    ? (positionSeconds - lines[i].TimeSeconds) / duration
-                    : 1.0;
-                return (i, Clamp(fraction, 0, 1));
-            }
-        }
-
-        return (0, 0);
     }
 
     private Slot CreateSlot()

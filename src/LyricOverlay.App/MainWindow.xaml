@@ -26,146 +26,198 @@
                 BorderBrush="#66000000"
                 BorderThickness="1"
                 Visibility="Collapsed">
-            <StackPanel>
-                <TextBlock Text="编辑模式" FontSize="16" FontWeight="Bold" Foreground="White" />
-                <TextBlock Text="Esc 退出 · 点击元素选中 · 拖拽移动"
-                           FontSize="11" Foreground="#CCCCCC" Margin="0,2,0,0" />
-                <Separator Margin="0,10" />
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="编辑模式" FontSize="16" FontWeight="Bold" Foreground="White" />
+                    <TextBlock Text="Esc 退出 · 点击元素选中 · 拖拽移动"
+                               FontSize="11" Foreground="#CCCCCC" Margin="0,2,0,0" />
+                    <Separator Margin="0,10" />
 
-                <TextBlock x:Name="SelectedElementLabel" Text="未选中元素"
-                           FontSize="12" Foreground="#AAAAAA" />
+                    <TextBlock x:Name="SelectedElementLabel" Text="未选中元素"
+                               FontSize="12" Foreground="#AAAAAA" />
 
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <TextBlock Text="显示" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                    <CheckBox x:Name="VisibleCheck" VerticalAlignment="Center"
-                              Checked="VisibleCheck_Checked"
-                              Unchecked="VisibleCheck_Unchecked" />
-                </StackPanel>
-
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <TextBlock Text="透明度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                    <Slider x:Name="OpacitySlider" Minimum="0" Maximum="1" TickFrequency="0.01"
-                            IsSnapToTickEnabled="True" Width="130"
-                            ValueChanged="OpacitySlider_ValueChanged" />
-                    <TextBlock x:Name="OpacityValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
-                </StackPanel>
-
-                <StackPanel x:Name="FontPanelSection">
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="字号" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <Slider x:Name="FontSizeSlider" Minimum="8" Maximum="120"
-                                Width="130"
-                                ValueChanged="FontSizeSlider_ValueChanged" />
-                        <TextBlock x:Name="FontSizeValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="显示" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <CheckBox x:Name="VisibleCheck" VerticalAlignment="Center"
+                                  Checked="VisibleCheck_Checked"
+                                  Unchecked="VisibleCheck_Unchecked" />
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="字体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <ComboBox x:Name="FontFamilyCombo" IsEditable="True" Width="180"
-                                  SelectionChanged="FontFamilyCombo_SelectionChanged"
-                                  KeyDown="FontFamilyCombo_KeyDown" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="颜色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <TextBox x:Name="FontColorBox" Width="120"
-                                 KeyDown="FontColorBox_KeyDown"
-                                 LostFocus="FontColorBox_LostFocus" />
-                        <Border x:Name="FontColorSwatch" Width="20" Height="20" CornerRadius="4"
-                                Margin="8,0,0,0" BorderBrush="#88FFFFFF" BorderThickness="1" />
-                    </StackPanel>
-                </StackPanel>
-
-                <StackPanel x:Name="CoverPanelSection" Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <Slider x:Name="WidthSlider" Minimum="40" Maximum="800" Width="130"
-                                ValueChanged="WidthSlider_ValueChanged" />
-                        <TextBlock x:Name="WidthValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <Slider x:Name="HeightSlider" Minimum="40" Maximum="800" Width="130"
-                                ValueChanged="HeightSlider_ValueChanged" />
-                        <TextBlock x:Name="HeightValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
-                    </StackPanel>
-                </StackPanel>
-
-                <StackPanel x:Name="ProgressPanelSection" Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="显示进度条" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <CheckBox x:Name="ShowProgressBarCheck" VerticalAlignment="Center"
-                                  Checked="ShowProgressBarCheck_Checked"
-                                  Unchecked="ShowProgressBarCheck_Unchecked" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <Slider x:Name="BarWidthSlider" Minimum="60" Maximum="2000" Width="130"
-                                ValueChanged="BarWidthSlider_ValueChanged" />
-                        <TextBlock x:Name="BarWidthValueText" Width="40" TextAlignment="Right"
-                                   Foreground="#DDDDDD" />
-                    </StackPanel>
-                </StackPanel>
-
-                <StackPanel x:Name="LyricsPanelSection" Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="行距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <Slider x:Name="LineSpacingSlider" Minimum="0" Maximum="80" Width="130"
-                                ValueChanged="LineSpacingSlider_ValueChanged" />
-                        <TextBlock x:Name="LineSpacingValueText" Width="40" TextAlignment="Right"
-                                   Foreground="#DDDDDD" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="对齐" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <ComboBox x:Name="AlignmentCombo" Width="180"
-                                  SelectionChanged="AlignmentCombo_SelectionChanged">
-                            <ComboBoxItem Content="左对齐" Tag="Left" />
-                            <ComboBoxItem Content="居中" Tag="Center" />
-                            <ComboBoxItem Content="右对齐" Tag="Right" />
-                        </ComboBox>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <Slider x:Name="MaxWidthSlider" Minimum="200" Maximum="4000" Width="130"
-                                ValueChanged="MaxWidthSlider_ValueChanged" />
-                        <TextBlock x:Name="MaxWidthValueText" Width="40" TextAlignment="Right"
-                                   Foreground="#DDDDDD" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="显示翻译" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <CheckBox x:Name="ShowTranslationCheck" VerticalAlignment="Center"
-                                  Checked="ShowTranslationCheck_Checked"
-                                  Unchecked="ShowTranslationCheck_Unchecked" />
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock Text="高亮倍数" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                        <Slider x:Name="CurrentLineScaleSlider" Minimum="1" Maximum="2" TickFrequency="0.01"
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="透明度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <Slider x:Name="OpacitySlider" Minimum="0" Maximum="1" TickFrequency="0.01"
                                 IsSnapToTickEnabled="True" Width="130"
-                                ValueChanged="CurrentLineScaleSlider_ValueChanged" />
-                        <TextBlock x:Name="CurrentLineScaleValueText" Width="40" TextAlignment="Right"
-                                   Foreground="#DDDDDD" />
+                                ValueChanged="OpacitySlider_ValueChanged" />
+                        <TextBlock x:Name="OpacityValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
                     </StackPanel>
-                </StackPanel>
 
-                <Separator Margin="0,10" />
-                <TextBlock Text="歌词管理" FontSize="13" FontWeight="Bold" Foreground="White" />
-                <TextBlock Text="自动获取失败时，可在此粘贴 LRC 应用到当前曲目（持久生效）"
-                           FontSize="11" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,2,0,0" />
-                <TextBlock x:Name="ManualTrackLabel" Text="当前曲目：无"
-                           FontSize="11" Foreground="#AAAAAA" Margin="0,6,0,0" />
-                <TextBox x:Name="ManualLyricsBox" AcceptsReturn="True" TextWrapping="Wrap"
-                         Height="90" Margin="0,6,0,0" FontFamily="Consolas" FontSize="11" />
-                <Button x:Name="ApplyManualLyricsButton" Content="应用歌词到当前曲目"
-                        Click="ApplyManualLyrics_Click" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
-                <TextBlock x:Name="ManualLyricsStatus" Text=""
-                           FontSize="11" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,4,0,0" />
-            </StackPanel>
+                    <StackPanel x:Name="FontPanelSection">
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="字号" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="FontSizeSlider" Minimum="8" Maximum="120"
+                                    Width="130"
+                                    ValueChanged="FontSizeSlider_ValueChanged" />
+                            <TextBlock x:Name="FontSizeValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="字体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="FontFamilyCombo" IsEditable="True" Width="180"
+                                      SelectionChanged="FontFamilyCombo_SelectionChanged"
+                                      KeyDown="FontFamilyCombo_KeyDown" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="颜色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <TextBox x:Name="FontColorBox" Width="120"
+                                     KeyDown="FontColorBox_KeyDown"
+                                     LostFocus="FontColorBox_LostFocus" />
+                            <Border x:Name="FontColorSwatch" Width="20" Height="20" CornerRadius="4"
+                                    Margin="8,0,0,0" BorderBrush="#88FFFFFF" BorderThickness="1" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="CoverPanelSection" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="WidthSlider" Minimum="40" Maximum="800" Width="130"
+                                    ValueChanged="WidthSlider_ValueChanged" />
+                            <TextBlock x:Name="WidthValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="HeightSlider" Minimum="40" Maximum="800" Width="130"
+                                    ValueChanged="HeightSlider_ValueChanged" />
+                            <TextBlock x:Name="HeightValueText" Width="40" TextAlignment="Right" Foreground="#DDDDDD" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="ProgressPanelSection" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="显示进度条" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <CheckBox x:Name="ShowProgressBarCheck" VerticalAlignment="Center"
+                                      Checked="ShowProgressBarCheck_Checked"
+                                      Unchecked="ShowProgressBarCheck_Unchecked" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="BarWidthSlider" Minimum="60" Maximum="2000" Width="130"
+                                    ValueChanged="BarWidthSlider_ValueChanged" />
+                            <TextBlock x:Name="BarWidthValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="LyricsPanelSection" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="行距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="LineSpacingSlider" Minimum="0" Maximum="80" Width="130"
+                                    ValueChanged="LineSpacingSlider_ValueChanged" />
+                            <TextBlock x:Name="LineSpacingValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="对齐" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="AlignmentCombo" Width="180"
+                                      SelectionChanged="AlignmentCombo_SelectionChanged">
+                                <ComboBoxItem Content="左对齐" Tag="Left" />
+                                <ComboBoxItem Content="居中" Tag="Center" />
+                                <ComboBoxItem Content="右对齐" Tag="Right" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="MaxWidthSlider" Minimum="200" Maximum="4000" Width="130"
+                                    ValueChanged="MaxWidthSlider_ValueChanged" />
+                            <TextBlock x:Name="MaxWidthValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="显示翻译" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <CheckBox x:Name="ShowTranslationCheck" VerticalAlignment="Center"
+                                      Checked="ShowTranslationCheck_Checked"
+                                      Unchecked="ShowTranslationCheck_Unchecked" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="高亮倍数" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="CurrentLineScaleSlider" Minimum="1" Maximum="2" TickFrequency="0.01"
+                                    IsSnapToTickEnabled="True" Width="130"
+                                    ValueChanged="CurrentLineScaleSlider_ValueChanged" />
+                            <TextBlock x:Name="CurrentLineScaleValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="KaraokePanelSection" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="完成色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <TextBox x:Name="KaraokeColorBox" Width="120"
+                                     KeyDown="KaraokeColorBox_KeyDown"
+                                     LostFocus="KaraokeColorBox_LostFocus" />
+                            <Border x:Name="KaraokeColorSwatch" Width="20" Height="20" CornerRadius="4"
+                                    Margin="8,0,0,0" BorderBrush="#88FFFFFF" BorderThickness="1" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="未完成色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <TextBox x:Name="KaraokeRemainingColorBox" Width="120"
+                                     KeyDown="KaraokeRemainingColorBox_KeyDown"
+                                     LostFocus="KaraokeRemainingColorBox_LostFocus" />
+                            <Border x:Name="KaraokeRemainingColorSwatch" Width="20" Height="20" CornerRadius="4"
+                                    Margin="8,0,0,0" BorderBrush="#88FFFFFF" BorderThickness="1" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="KaraokeMaxWidthSlider" Minimum="200" Maximum="4000" Width="130"
+                                    ValueChanged="KaraokeMaxWidthSlider_ValueChanged" />
+                            <TextBlock x:Name="KaraokeMaxWidthValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Separator Margin="0,10" />
+                    <TextBlock Text="全局设置" FontSize="13" FontWeight="Bold" Foreground="White" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="目标显示器" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <ComboBox x:Name="DisplayCombo" Width="180"
+                                  SelectionChanged="DisplayCombo_SelectionChanged" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="显示翻译" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <CheckBox x:Name="GlobalTranslationCheck" VerticalAlignment="Center"
+                                  Checked="GlobalTranslationCheck_Checked"
+                                  Unchecked="GlobalTranslationCheck_Unchecked" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="开机自启" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <CheckBox x:Name="AutoStartCheck" VerticalAlignment="Center"
+                                  Checked="AutoStartCheck_Checked"
+                                  Unchecked="AutoStartCheck_Unchecked" />
+                    </StackPanel>
+
+                    <Separator Margin="0,10" />
+                    <TextBlock Text="歌词管理" FontSize="13" FontWeight="Bold" Foreground="White" />
+                    <TextBlock Text="自动获取失败时，可在此粘贴 LRC 应用到当前曲目（持久生效）"
+                               FontSize="11" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    <TextBlock x:Name="ManualTrackLabel" Text="当前曲目：无"
+                               FontSize="11" Foreground="#AAAAAA" Margin="0,6,0,0" />
+                    <TextBox x:Name="ManualLyricsBox" AcceptsReturn="True" TextWrapping="Wrap"
+                             Height="90" Margin="0,6,0,0" FontFamily="Consolas" FontSize="11" />
+                    <Button x:Name="ApplyManualLyricsButton" Content="应用歌词到当前曲目"
+                            Click="ApplyManualLyrics_Click" Margin="0,6,0,0" HorizontalAlignment="Stretch" />
+                    <TextBlock x:Name="ManualLyricsStatus" Text=""
+                               FontSize="11" Foreground="#CCCCCC" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </ScrollViewer>
         </Border>
     </Grid>
 </Window>

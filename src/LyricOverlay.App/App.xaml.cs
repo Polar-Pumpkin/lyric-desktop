@@ -6,6 +6,7 @@ using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.YesPlayMusic;
 using Application = System.Windows.Application;
 namespace LyricOverlay.App;
@@ -17,6 +18,7 @@ public partial class App : Application
 {
     private const string SingleInstanceMutexName = @"Local\LyricOverlay.SingleInstance";
     private const string WakeEventName = @"Local\LyricOverlay.WakeEvent";
+    private const string AutoStartValueName = "LyricOverlay";
 
     /// <summary>
     /// Multiplier from the raw position unit reported by YPM's /player endpoint to seconds.
@@ -57,6 +59,16 @@ public partial class App : Application
         var configStore = new ConfigStore(ConfigPath);
         var config = configStore.Load();
 
+        var autoStartManager = new AutoStartManager(new RegistryAutoStartStore(), () =>
+        {
+            var path = Environment.ProcessPath;
+            return string.IsNullOrEmpty(path) ? "" : $"\"{path}\"";
+        });
+        if (config.AutoStart)
+        {
+            autoStartManager.Apply(AutoStartValueName, true);
+        }
+
         var http = new HttpClient();
         var client = new PlayerApiClient(http);
         var tracker = new ProgressTracker(SystemClock.Instance, ProgressPositionToSecondsScale);
@@ -72,11 +84,13 @@ public partial class App : Application
             tracker,
             lyricsResolver,
             SystemClock.Instance,
-            new CoverImageCache(http));
+            new CoverImageCache(http),
+            autoStartManager,
+            AutoStartValueName);
         _window.BalloonRequested += (_, message) =>
             _trayIcon?.ShowBalloonTip(3000, "LyricOverlay", message, ToolTipIcon.Info);
 
-        CreateTrayIcon();
+        CreateTrayIcon(config.AutoStart);
         _window.Show();
     }
 
@@ -142,7 +156,7 @@ public partial class App : Application
         }
     }
 
-    private void CreateTrayIcon()
+    private void CreateTrayIcon(bool autoStart)
     {
         var editModeItem = new ToolStripMenuItem("编辑模式") { CheckOnClick = true };
         editModeItem.CheckedChanged += (_, _) => _window?.SetEditMode(editModeItem.Checked);
@@ -151,11 +165,19 @@ public partial class App : Application
             _window.EditModeChanged += (_, enabled) => editModeItem.Checked = enabled;
         }
 
+        var autoStartItem = new ToolStripMenuItem("开机自启") { CheckOnClick = true, Checked = autoStart };
+        autoStartItem.CheckedChanged += (_, _) => _window?.SetAutoStart(autoStartItem.Checked);
+        if (_window is not null)
+        {
+            _window.AutoStartChanged += (_, enabled) => autoStartItem.Checked = enabled;
+        }
+
         var exitItem = new ToolStripMenuItem("退出");
         exitItem.Click += (_, _) => Shutdown();
 
         var menu = new ContextMenuStrip();
         menu.Items.Add(editModeItem);
+        menu.Items.Add(autoStartItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
 

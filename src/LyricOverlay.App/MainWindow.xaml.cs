@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -9,7 +10,10 @@ using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.YesPlayMusic;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using TextBox = System.Windows.Controls.TextBox;
 
 namespace LyricOverlay.App;
 
@@ -33,10 +37,13 @@ public partial class MainWindow : Window
     private readonly LyricsResolver _lyricsResolver;
     private readonly CoverImageCache _coverCache;
     private readonly IClock _clock;
+    private readonly AutoStartManager _autoStartManager;
+    private readonly string _autoStartValueName;
 
     private readonly List<OverlayVisual> _visuals = new();
     private readonly List<TitleArtistVisual> _titleArtistVisuals = new();
     private readonly List<VerticalLyricsVisual> _lyricsVisuals = new();
+    private readonly List<KaraokeLineVisual> _karaokeVisuals = new();
     private readonly List<CoverVisual> _coverVisuals = new();
     private readonly List<ProgressVisual> _progressVisuals = new();
     private readonly List<string> _fontChoices = new()
@@ -54,12 +61,16 @@ public partial class MainWindow : Window
     private IntPtr _hwnd;
     private bool _editMode;
     private bool _loadingPanel;
+    private bool _loadingSettings;
     private bool _initialPolled;
     private bool _ypmAvailable;
     private PlayerPoll? _lastPoll;
     private OverlayVisual? _selected;
     private string? _lyricsTrackId;
     private bool _manualApplied;
+    private Screen[] _screens = Array.Empty<Screen>();
+    private Rect _currentBounds;
+    private string _currentDeviceName = "";
 
     public event EventHandler<string>? BalloonRequested;
 
@@ -73,7 +84,9 @@ public partial class MainWindow : Window
         ProgressTracker tracker,
         LyricsResolver lyricsResolver,
         IClock clock,
-        CoverImageCache coverCache)
+        CoverImageCache coverCache,
+        AutoStartManager autoStartManager,
+        string autoStartValueName)
     {
         InitializeComponent();
         _config = config;
@@ -83,17 +96,43 @@ public partial class MainWindow : Window
         _lyricsResolver = lyricsResolver;
         _clock = clock;
         _coverCache = coverCache;
+        _autoStartManager = autoStartManager;
+        _autoStartValueName = autoStartValueName;
 
         var workArea = SystemParameters.WorkArea;
-        Left = workArea.Left;
-        Top = workArea.Top;
-        Width = workArea.Width;
-        Height = workArea.Height;
+        _currentBounds = workArea;
+        _currentDeviceName = Screen.PrimaryScreen?.DeviceName ?? "";
+        _screens = Screen.AllScreens;
+
+        var saved = _config.TargetDisplayDeviceName;
+        var savedScreen = saved.Length > 0
+            ? Array.Find(_screens, screen => screen.DeviceName == saved)
+            : null;
+        if (savedScreen is not null)
+        {
+            _currentBounds = ToRect(savedScreen.WorkingArea);
+            _currentDeviceName = savedScreen.DeviceName;
+        }
+        else if (saved.Length > 0)
+        {
+            _config.TargetDisplayDeviceName = "";
+            SaveConfig();
+        }
+
+        Left = _currentBounds.X;
+        Top = _currentBounds.Y;
+        Width = _currentBounds.Width;
+        Height = _currentBounds.Height;
 
         FontFamilyCombo.ItemsSource = _fontChoices;
 
-        SeedDefaultElementsIfMissing(workArea);
+        SeedDefaultElementsIfMissing(_currentBounds);
         BuildElementVisuals();
+        PopulateDisplayCombo();
+        _loadingSettings = true;
+        GlobalTranslationCheck.IsChecked = _config.ShowTranslation;
+        AutoStartCheck.IsChecked = _config.AutoStart;
+        _loadingSettings = false;
     }
 
     public void WakeUp()
@@ -214,6 +253,18 @@ public partial class MainWindow : Window
             changed = true;
         }
 
+        if (!_config.Elements.Any(element => element.Type == ElementTypes.KaraokeLine))
+        {
+            _config.Elements.Add(new ElementConfig
+            {
+                Id = "karaoke-line-1",
+                Type = ElementTypes.KaraokeLine,
+                X = workArea.Width / 2 - 300,
+                Y = workArea.Height * 0.58,
+            });
+            changed = true;
+        }
+
         if (changed)
         {
             SaveConfig();
@@ -238,6 +289,12 @@ public partial class MainWindow : Window
             else if (visual is VerticalLyricsVisual lyrics)
             {
                 _lyricsVisuals.Add(lyrics);
+                lyrics.GlobalShowTranslation = _config.ShowTranslation;
+            }
+            else if (visual is KaraokeLineVisual karaoke)
+            {
+                _karaokeVisuals.Add(karaoke);
+                karaoke.GlobalShowTranslation = _config.ShowTranslation;
             }
             else if (visual is CoverVisual cover)
             {
@@ -257,6 +314,7 @@ public partial class MainWindow : Window
     {
         ElementTypes.TitleArtist => new TitleArtistVisual(element, OverlayCanvas, SaveConfig),
         ElementTypes.VerticalLyrics => new VerticalLyricsVisual(element, OverlayCanvas, SaveConfig),
+        ElementTypes.KaraokeLine => new KaraokeLineVisual(element, OverlayCanvas, SaveConfig),
         ElementTypes.Cover => new CoverVisual(element, OverlayCanvas, SaveConfig, _coverCache),
         ElementTypes.Progress => new ProgressVisual(element, OverlayCanvas, SaveConfig),
         _ => null,
@@ -273,6 +331,11 @@ public partial class MainWindow : Window
         var position = _tracker.PositionSecondsAtMonotonic(_clock.MonotonicMs);
         var duration = poll.DurationRaw * App.DurationToSecondsScale;
         foreach (var visual in _lyricsVisuals)
+        {
+            visual.UpdateFrame(position);
+        }
+
+        foreach (var visual in _karaokeVisuals)
         {
             visual.UpdateFrame(position);
         }
@@ -468,10 +531,12 @@ public partial class MainWindow : Window
         _loadingPanel = true;
         var type = visual.Config.Type;
         var isLyrics = type == ElementTypes.VerticalLyrics;
+        var isKaraoke = type == ElementTypes.KaraokeLine;
         var isCover = type == ElementTypes.Cover;
         var isProgress = type == ElementTypes.Progress;
         SelectedElementLabel.Text = visual.DisplayName;
         LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
+        KaraokePanelSection.Visibility = isKaraoke ? Visibility.Visible : Visibility.Collapsed;
         FontPanelSection.Visibility = isCover ? Visibility.Collapsed : Visibility.Visible;
         CoverPanelSection.Visibility = isCover ? Visibility.Visible : Visibility.Collapsed;
         ProgressPanelSection.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
@@ -481,7 +546,7 @@ public partial class MainWindow : Window
         FontSizeSlider.Value = visual.Config.FontSize;
         FontFamilyCombo.Text = visual.Config.FontFamily;
         FontColorBox.Text = visual.Config.FontColor;
-        UpdateColorSwatch(visual.Config.FontColor);
+        UpdateColorSwatch(FontColorSwatch, visual.Config.FontColor);
 
         if (isLyrics)
         {
@@ -490,6 +555,14 @@ public partial class MainWindow : Window
             MaxWidthSlider.Value = visual.Config.MaxWidth;
             ShowTranslationCheck.IsChecked = visual.Config.ShowTranslation;
             CurrentLineScaleSlider.Value = visual.Config.CurrentLineScale;
+        }
+        else if (isKaraoke)
+        {
+            KaraokeColorBox.Text = visual.Config.KaraokeColor;
+            UpdateColorSwatch(KaraokeColorSwatch, visual.Config.KaraokeColor);
+            KaraokeRemainingColorBox.Text = visual.Config.KaraokeRemainingColor;
+            UpdateColorSwatch(KaraokeRemainingColorSwatch, visual.Config.KaraokeRemainingColor);
+            KaraokeMaxWidthSlider.Value = visual.Config.MaxWidth;
         }
         else if (isCover)
         {
@@ -600,17 +673,88 @@ public partial class MainWindow : Window
         CommitSelectedConfig(selected =>
         {
             selected.Config.FontColor = color;
-            UpdateColorSwatch(color);
+            UpdateColorSwatch(FontColorSwatch, color);
         });
     }
 
-    private void UpdateColorSwatch(string color)
+    private void UpdateColorSwatch(Border swatch, string color)
     {
         if (OverlayVisual.TryParseColor(color, out var parsed))
         {
-            FontColorSwatch.Background = new SolidColorBrush(parsed);
+            swatch.Background = new SolidColorBrush(parsed);
         }
     }
+
+    private void KaraokeColorBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitKaraokeColor();
+            e.Handled = true;
+        }
+    }
+
+    private void KaraokeColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitKaraokeColor();
+
+    private void CommitKaraokeColor()
+        => CommitColorBox(KaraokeColorBox, KaraokeColorSwatch,
+            config => config.KaraokeColor, (config, color) => config.KaraokeColor = color);
+
+    private void KaraokeRemainingColorBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitKaraokeRemainingColor();
+            e.Handled = true;
+        }
+    }
+
+    private void KaraokeRemainingColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitKaraokeRemainingColor();
+
+    private void CommitKaraokeRemainingColor()
+        => CommitColorBox(KaraokeRemainingColorBox, KaraokeRemainingColorSwatch,
+            config => config.KaraokeRemainingColor, (config, color) => config.KaraokeRemainingColor = color);
+
+    /// <summary>
+    /// Shared color-box commit: parses the box text, reverts to the current value when
+    /// invalid, otherwise commits the color to the element config and updates its swatch.
+    /// </summary>
+    private void CommitColorBox(
+        TextBox box, Border swatch,
+        Func<ElementConfig, string> get, Action<ElementConfig, string> set)
+    {
+        var value = box.Text?.Trim();
+        if (!OverlayVisual.TryParseColor(value, out _))
+        {
+            if (_selected is not null)
+            {
+                box.Text = get(_selected.Config);
+            }
+
+            return;
+        }
+
+        var color = value!;
+        CommitSelectedConfig(selected =>
+        {
+            set(selected.Config, color);
+            UpdateColorSwatch(swatch, color);
+        });
+    }
+
+    private void KaraokeMaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitMaxWidthValue(KaraokeMaxWidthSlider, KaraokeMaxWidthValueText);
+
+    private void MaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitMaxWidthValue(MaxWidthSlider, MaxWidthValueText);
+
+    /// <summary>Shared max-width commit for the vertical lyrics and karaoke sliders.</summary>
+    private void CommitMaxWidthValue(Slider slider, TextBlock valueText)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.MaxWidth = slider.Value;
+            valueText.Text = $"{slider.Value:0}";
+        });
 
     private void LineSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig(selected =>
@@ -629,13 +773,6 @@ public partial class MainWindow : Window
         var value = AlignmentValues[AlignmentCombo.SelectedIndex];
         CommitSelectedConfig(selected => selected.Config.Alignment = value);
     }
-
-    private void MaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
-        {
-            selected.Config.MaxWidth = MaxWidthSlider.Value;
-            MaxWidthValueText.Text = $"{MaxWidthSlider.Value:0}";
-        });
 
     private void ShowTranslationCheck_Checked(object sender, RoutedEventArgs e) => CommitShowTranslation();
 
@@ -679,9 +816,164 @@ public partial class MainWindow : Window
             BarWidthValueText.Text = $"{BarWidthSlider.Value:0}";
         });
 
+    private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || DisplayCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var screen = _screens[DisplayCombo.SelectedIndex];
+        if (screen.DeviceName == _config.TargetDisplayDeviceName)
+        {
+            return;
+        }
+
+        _config.TargetDisplayDeviceName = screen.DeviceName;
+        ApplyDisplay(screen);
+    }
+
+    private void GlobalTranslationCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalTranslation();
+
+    private void GlobalTranslationCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalTranslation();
+
+    private void CommitGlobalTranslation()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _config.ShowTranslation = GlobalTranslationCheck.IsChecked == true;
+        foreach (var visual in _lyricsVisuals)
+        {
+            visual.GlobalShowTranslation = _config.ShowTranslation;
+        }
+
+        foreach (var visual in _karaokeVisuals)
+        {
+            visual.GlobalShowTranslation = _config.ShowTranslation;
+        }
+
+        SaveConfig();
+    }
+
+    private void AutoStartCheck_Checked(object sender, RoutedEventArgs e) => CommitAutoStart();
+
+    private void AutoStartCheck_Unchecked(object sender, RoutedEventArgs e) => CommitAutoStart();
+
+    private void CommitAutoStart()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        SetAutoStart(AutoStartCheck.IsChecked == true);
+    }
+
+    /// <summary>Raised whenever the auto-start setting changes (settings page or tray).</summary>
+    public event EventHandler<bool>? AutoStartChanged;
+
+    /// <summary>
+    /// Applies the auto-start setting: writes or removes the registry Run entry and
+    /// persists. Idempotent — a same-value call is a no-op.
+    /// </summary>
+    public void SetAutoStart(bool enabled)
+    {
+        if (_config.AutoStart == enabled)
+        {
+            return;
+        }
+
+        _config.AutoStart = enabled;
+        _autoStartManager.Apply(_autoStartValueName, enabled);
+        SaveConfig();
+        AutoStartChanged?.Invoke(this, enabled);
+    }
+
+    /// <summary>
+    /// Fills the target-display combo from the current screens and the saved setting.
+    /// The window already starts on the saved display (see the constructor), so the
+    /// display is only re-applied when the user picks a different one.
+    /// </summary>
+    private void PopulateDisplayCombo()
+    {
+        _loadingSettings = true;
+        var saved = _config.TargetDisplayDeviceName;
+        var selectedIndex = 0;
+        for (var i = 0; i < _screens.Length; i++)
+        {
+            var screen = _screens[i];
+            DisplayCombo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{screen.DeviceName} ({screen.Bounds.Width}×{screen.Bounds.Height})",
+                Tag = screen.DeviceName,
+            });
+            if (screen.DeviceName == saved)
+            {
+                selectedIndex = i;
+            }
+        }
+
+        DisplayCombo.SelectedIndex = selectedIndex;
+        _loadingSettings = false;
+        if (_screens.Length > 0)
+        {
+            ApplyDisplay(_screens[selectedIndex]);
+        }
+    }
+
+    /// <summary>
+    /// Moves the window and element coordinates to the given screen. Positions scale
+    /// proportionally from the current bounds and clamp so nothing flies off-screen.
+    /// Coordinates are in the virtualized system-DPI space shared by
+    /// <see cref="Screen"/> and WPF DIPs (the app is not per-monitor-DPI aware).
+    /// </summary>
+    private void ApplyDisplay(Screen screen)
+    {
+        if (screen.DeviceName == _currentDeviceName)
+        {
+            return;
+        }
+
+        var newBounds = ToRect(screen.WorkingArea);
+        var oldBounds = _currentBounds;
+        foreach (var element in _config.Elements)
+        {
+            var (x, y) = DisplayLayout.MigratePosition(
+                element.X, element.Y, element.Width, element.Height,
+                oldBounds.Width, oldBounds.Height,
+                newBounds.Width, newBounds.Height);
+            element.X = x;
+            element.Y = y;
+        }
+
+        foreach (var visual in _visuals)
+        {
+            visual.ApplyConfig();
+        }
+
+        Left = newBounds.X;
+        Top = newBounds.Y;
+        Width = newBounds.Width;
+        Height = newBounds.Height;
+        _currentBounds = newBounds;
+        _currentDeviceName = screen.DeviceName;
+        SaveConfig();
+    }
+
+    private static Rect ToRect(System.Drawing.Rectangle area)
+        => new(area.X, area.Y, area.Width, area.Height);
+
     private void SetLyricsDocument(LyricsDocument? document)
     {
         foreach (var visual in _lyricsVisuals)
+        {
+            visual.SetDocument(document);
+        }
+
+        foreach (var visual in _karaokeVisuals)
         {
             visual.SetDocument(document);
         }

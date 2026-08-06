@@ -225,4 +225,82 @@ public sealed class ConfigStoreTests : IDisposable
 
         Assert.Equal("Center", element.Alignment);
     }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsKaraokeElementFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ElementConfig
+        {
+            Id = "karaoke-1",
+            Type = "KaraokeLine",
+            KaraokeColor = "#FFFF0000",
+            KaraokeRemainingColor = "#FF00FF00",
+            MaxWidth = 900,
+            FontSize = 64,
+        });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal("KaraokeLine", element.Type);
+        Assert.Equal("#FFFF0000", element.KaraokeColor);
+        Assert.Equal("#FF00FF00", element.KaraokeRemainingColor);
+        Assert.Equal(900, element.MaxWidth);
+        Assert.Equal(64, element.FontSize);
+    }
+
+    [Fact]
+    public void Load_WhenKaraokeFieldsMissing_UsesDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "KaraokeLine" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal(ElementConfig.DefaultKaraokeColor, element.KaraokeColor);
+        Assert.Equal(ElementConfig.DefaultKaraokeRemainingColor, element.KaraokeRemainingColor);
+    }
+
+    [Fact]
+    public void Load_WhenKaraokeColorsNull_FallsBackToDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "karaokeColor": null, "karaokeRemainingColor": null } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal(ElementConfig.DefaultKaraokeColor, element.KaraokeColor);
+        Assert.Equal(ElementConfig.DefaultKaraokeRemainingColor, element.KaraokeRemainingColor);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsGlobalSettings()
+    {
+        var config = AppConfig.CreateDefault();
+        config.TargetDisplayDeviceName = @"\\.\DISPLAY2";
+        config.ShowTranslation = false;
+        config.AutoStart = true;
+
+        _store.Save(config);
+        var loaded = _store.Load();
+
+        Assert.Equal(@"\\.\DISPLAY2", loaded.TargetDisplayDeviceName);
+        Assert.False(loaded.ShowTranslation);
+        Assert.True(loaded.AutoStart);
+    }
+
+    [Fact]
+    public void Load_WhenGlobalSettingsMissing_UsesDefaults()
+    {
+        File.WriteAllText(_store.Path, """{ "version": 1, "elements": [] }""");
+
+        var config = _store.Load();
+
+        Assert.Equal("", config.TargetDisplayDeviceName);
+        Assert.True(config.ShowTranslation);
+        Assert.False(config.AutoStart);
+    }
 }
