@@ -16,7 +16,7 @@ namespace LyricOverlay.App;
 /// </summary>
 public sealed class CoverVisual : OverlayVisual
 {
-    public const double DefaultSize = 220;
+    public const double DefaultSize = ElementConfig.DefaultCoverSize;
     private const double CornerRadius = 12;
 
     private readonly CoverImageCache _cache;

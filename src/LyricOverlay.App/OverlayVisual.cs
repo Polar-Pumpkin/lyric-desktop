@@ -14,6 +14,8 @@ namespace LyricOverlay.App;
 /// </summary>
 public abstract class OverlayVisual
 {
+    private const double ResizeHandleSize = 12;
+
     private readonly Canvas _canvas;
     private readonly Action _onLayoutChanged;
 
@@ -21,6 +23,11 @@ public abstract class OverlayVisual
     private Point _dragStart;
     private double _dragOriginX;
     private double _dragOriginY;
+
+    private bool _resizing;
+    private Point _resizeStart;
+    private double _resizeStartHeight;
+    private ResizeCorner _resizeCorner;
 
     protected OverlayVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
     {
@@ -66,9 +73,15 @@ public abstract class OverlayVisual
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-    /// <summary>Shows or hides the selection box (edit mode).</summary>
+    /// <summary>Shows or hides the selection box and resize handles (edit mode).</summary>
     public void SetSelected(bool selected)
-        => SelectionBox.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+    {
+        SelectionBox.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var handle in _resizeHandles)
+        {
+            handle.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
 
     protected void BeginDrag(MouseButtonEventArgs e)
     {
@@ -123,12 +136,116 @@ public abstract class OverlayVisual
             Visibility = Visibility.Collapsed,
         };
         Root.Children.Add(SelectionBox);
+        foreach (var corner in new[]
+                 {
+                     ResizeCorner.TopLeft, ResizeCorner.TopRight,
+                     ResizeCorner.BottomLeft, ResizeCorner.BottomRight,
+                 })
+        {
+            Root.Children.Add(CreateResizeHandle(corner));
+        }
+
         Root.MouseLeftButtonDown += (_, e) => BeginDrag(e);
         Root.MouseMove += (_, e) => ContinueDrag(e);
+        Root.MouseMove += (_, e) => ContinueResize(e);
         Root.MouseLeftButtonUp += (_, _) => EndDrag();
+        Root.MouseLeftButtonUp += (_, _) => EndResize();
+    }
+
+    private Border CreateResizeHandle(ResizeCorner corner)
+    {
+        var handle = new Border
+        {
+            Width = ResizeHandleSize,
+            Height = ResizeHandleSize,
+            Background = new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x44, 0xAA, 0xFF)),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(2),
+            Margin = new Thickness(-ResizeHandleSize / 2),
+            Cursor = corner is ResizeCorner.TopLeft or ResizeCorner.BottomRight
+                ? Cursors.SizeNWSE
+                : Cursors.SizeNESW,
+            Visibility = Visibility.Collapsed,
+        };
+        switch (corner)
+        {
+            case ResizeCorner.TopLeft:
+                handle.HorizontalAlignment = HorizontalAlignment.Left;
+                handle.VerticalAlignment = VerticalAlignment.Top;
+                break;
+            case ResizeCorner.TopRight:
+                handle.HorizontalAlignment = HorizontalAlignment.Right;
+                handle.VerticalAlignment = VerticalAlignment.Top;
+                break;
+            case ResizeCorner.BottomLeft:
+                handle.HorizontalAlignment = HorizontalAlignment.Left;
+                handle.VerticalAlignment = VerticalAlignment.Bottom;
+                break;
+            case ResizeCorner.BottomRight:
+                handle.HorizontalAlignment = HorizontalAlignment.Right;
+                handle.VerticalAlignment = VerticalAlignment.Bottom;
+                break;
+        }
+
+        handle.MouseLeftButtonDown += (_, e) => BeginResize(corner, e);
+        _resizeHandles.Add(handle);
+        return handle;
+    }
+
+    private void BeginResize(ResizeCorner corner, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        _resizing = true;
+        _resizeCorner = corner;
+        _resizeStart = e.GetPosition(_canvas);
+        _resizeStartHeight = Root.ActualHeight;
+        Root.CaptureMouse();
+    }
+
+    private void ContinueResize(MouseEventArgs e)
+    {
+        if (!_resizing || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var current = e.GetPosition(_canvas);
+        var dx = current.X - _resizeStart.X;
+        var dy = current.Y - _resizeStart.Y;
+        var (dw, dh) = _resizeCorner switch
+        {
+            ResizeCorner.BottomRight => (dx, dy),
+            ResizeCorner.BottomLeft => (-dx, dy),
+            ResizeCorner.TopRight => (dx, -dy),
+            _ => (-dx, -dy),
+        };
+
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(Config, _resizeCorner, dw, dh, _resizeStartHeight);
+        var x = Clamp(Config.X + shiftX, 0, Math.Max(0, _canvas.ActualWidth - 1));
+        var y = Clamp(Config.Y + shiftY, 0, Math.Max(0, _canvas.ActualHeight - 1));
+        Config.X = x;
+        Config.Y = y;
+        Canvas.SetLeft(Root, x);
+        Canvas.SetTop(Root, y);
+        ApplyConfig();
+    }
+
+    private void EndResize()
+    {
+        if (!_resizing)
+        {
+            return;
+        }
+
+        _resizing = false;
+        Root.ReleaseMouseCapture();
+        _onLayoutChanged();
     }
 
     protected static double Clamp(double value, double min, double max) => Math.Min(Math.Max(value, min), max);
+
+    private readonly List<Border> _resizeHandles = new();
 
     private Rectangle SelectionBox { get; set; } = null!;
 

@@ -302,5 +302,25 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal("", config.TargetDisplayDeviceName);
         Assert.True(config.ShowTranslation);
         Assert.False(config.AutoStart);
+        Assert.False(config.Seeded);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsSeededFlag()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Seeded = true;
+
+        _store.Save(config);
+
+        Assert.True(_store.Load().Seeded);
+    }
+
+    [Fact]
+    public void Load_WhenSeededAndEmptyElements_KeepsEmptyList()
+    {
+        File.WriteAllText(_store.Path, """{ "version": 1, "seeded": true, "elements": [] }""");
+
+        Assert.Empty(_store.Load().Elements);
     }
 }

@@ -31,6 +31,9 @@ public sealed class ElementConfig
     /// <summary>Progress only: default width of the optional progress bar, in DIPs.</summary>
     public const double DefaultBarWidth = 400;
 
+    /// <summary>Cover only: default square size in DIPs.</summary>
+    public const double DefaultCoverSize = 220;
+
     public string Id { get; set; } = "";
     public string Type { get; set; } = ElementTypes.TitleArtist;
     public bool Visible { get; set; } = true;
@@ -94,6 +97,13 @@ public sealed class AppConfig
 
     /// <summary>Global: whether the app starts with Windows (registry Run key). Default off.</summary>
     public bool AutoStart { get; set; }
+
+    /// <summary>
+    /// Whether the default element set has been seeded into this config. Once true, the
+    /// app never seeds again — so a user who deletes every element keeps an empty list
+    /// across restarts.
+    /// </summary>
+    public bool Seeded { get; set; }
 
     public static AppConfig CreateDefault() => new();
 }

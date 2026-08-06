@@ -13,6 +13,8 @@ using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.YesPlayMusic;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using CheckBox = System.Windows.Controls.CheckBox;
+using Orientation = System.Windows.Controls.Orientation;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace LyricOverlay.App;
@@ -62,12 +64,14 @@ public partial class MainWindow : Window
     private bool _editMode;
     private bool _loadingPanel;
     private bool _loadingSettings;
+    private bool _loadingElementList;
     private bool _initialPolled;
     private bool _ypmAvailable;
     private PlayerPoll? _lastPoll;
     private OverlayVisual? _selected;
     private string? _lyricsTrackId;
     private bool _manualApplied;
+    private LyricsDocument? _currentLyricsDocument;
     private Screen[] _screens = Array.Empty<Screen>();
     private Rect _currentBounds;
     private string _currentDeviceName = "";
@@ -125,6 +129,8 @@ public partial class MainWindow : Window
         Height = _currentBounds.Height;
 
         FontFamilyCombo.ItemsSource = _fontChoices;
+        NewElementTypeCombo.ItemsSource = ElementTypeChoices.Select(choice => choice.Label).ToList();
+        NewElementTypeCombo.SelectedIndex = 0;
 
         SeedDefaultElementsIfMissing(_currentBounds);
         BuildElementVisuals();
@@ -202,73 +208,34 @@ public partial class MainWindow : Window
 
     private void SeedDefaultElementsIfMissing(Rect workArea)
     {
-        var changed = false;
-        if (!_config.Elements.Any(element => element.Type == ElementTypes.TitleArtist))
+        if (_config.Seeded)
         {
-            _config.Elements.Add(new ElementConfig
-            {
-                Id = "title-artist-1",
-                Type = ElementTypes.TitleArtist,
-                X = workArea.Width / 2 - 250,
-                Y = workArea.Height * 0.72,
-            });
-            changed = true;
+            return;
         }
 
-        if (!_config.Elements.Any(element => element.Type == ElementTypes.VerticalLyrics))
+        foreach (var type in new[]
+                 {
+                     ElementTypes.TitleArtist,
+                     ElementTypes.VerticalLyrics,
+                     ElementTypes.Cover,
+                     ElementTypes.Progress,
+                     ElementTypes.KaraokeLine,
+                 })
         {
-            _config.Elements.Add(new ElementConfig
+            if (_config.Elements.Any(element => element.Type == type))
             {
-                Id = "vertical-lyrics-1",
-                Type = ElementTypes.VerticalLyrics,
-                X = workArea.Width / 2 - ElementConfig.DefaultMaxWidth / 2,
-                Y = workArea.Height * 0.42,
-            });
-            changed = true;
+                continue;
+            }
+
+            var element = ElementFactory.CreateElement(type, _config.Elements.Select(existing => existing.Id), workArea.Width, workArea.Height);
+            if (element is not null)
+            {
+                _config.Elements.Add(element);
+            }
         }
 
-        if (!_config.Elements.Any(element => element.Type == ElementTypes.Cover))
-        {
-            _config.Elements.Add(new ElementConfig
-            {
-                Id = "cover-1",
-                Type = ElementTypes.Cover,
-                X = workArea.Width - CoverVisual.DefaultSize - 40,
-                Y = 40,
-                Width = CoverVisual.DefaultSize,
-                Height = CoverVisual.DefaultSize,
-            });
-            changed = true;
-        }
-
-        if (!_config.Elements.Any(element => element.Type == ElementTypes.Progress))
-        {
-            _config.Elements.Add(new ElementConfig
-            {
-                Id = "progress-1",
-                Type = ElementTypes.Progress,
-                X = workArea.Width / 2 - ElementConfig.DefaultBarWidth / 2,
-                Y = workArea.Height * 0.82,
-            });
-            changed = true;
-        }
-
-        if (!_config.Elements.Any(element => element.Type == ElementTypes.KaraokeLine))
-        {
-            _config.Elements.Add(new ElementConfig
-            {
-                Id = "karaoke-line-1",
-                Type = ElementTypes.KaraokeLine,
-                X = workArea.Width / 2 - 300,
-                Y = workArea.Height * 0.58,
-            });
-            changed = true;
-        }
-
-        if (changed)
-        {
-            SaveConfig();
-        }
+        _config.Seeded = true;
+        SaveConfig();
     }
 
     private void BuildElementVisuals()
@@ -281,33 +248,66 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            _visuals.Add(visual);
-            if (visual is TitleArtistVisual titleArtist)
-            {
-                _titleArtistVisuals.Add(titleArtist);
-            }
-            else if (visual is VerticalLyricsVisual lyrics)
-            {
-                _lyricsVisuals.Add(lyrics);
-                lyrics.GlobalShowTranslation = _config.ShowTranslation;
-            }
-            else if (visual is KaraokeLineVisual karaoke)
-            {
-                _karaokeVisuals.Add(karaoke);
-                karaoke.GlobalShowTranslation = _config.ShowTranslation;
-            }
-            else if (visual is CoverVisual cover)
-            {
-                _coverVisuals.Add(cover);
-            }
-            else if (visual is ProgressVisual progress)
-            {
-                _progressVisuals.Add(progress);
-            }
-
-            OverlayCanvas.Children.Add(visual.Root);
-            visual.ApplyConfig();
+            RegisterVisual(visual);
         }
+
+        RebuildElementList();
+    }
+
+    private void RegisterVisual(OverlayVisual visual)
+    {
+        _visuals.Add(visual);
+        if (visual is TitleArtistVisual titleArtist)
+        {
+            _titleArtistVisuals.Add(titleArtist);
+        }
+        else if (visual is VerticalLyricsVisual lyrics)
+        {
+            _lyricsVisuals.Add(lyrics);
+            lyrics.GlobalShowTranslation = _config.ShowTranslation;
+        }
+        else if (visual is KaraokeLineVisual karaoke)
+        {
+            _karaokeVisuals.Add(karaoke);
+            karaoke.GlobalShowTranslation = _config.ShowTranslation;
+        }
+        else if (visual is CoverVisual cover)
+        {
+            _coverVisuals.Add(cover);
+        }
+        else if (visual is ProgressVisual progress)
+        {
+            _progressVisuals.Add(progress);
+        }
+
+        OverlayCanvas.Children.Add(visual.Root);
+        visual.ApplyConfig();
+    }
+
+    private void UnregisterVisual(OverlayVisual visual)
+    {
+        if (visual is TitleArtistVisual titleArtist)
+        {
+            _titleArtistVisuals.Remove(titleArtist);
+        }
+        else if (visual is VerticalLyricsVisual lyrics)
+        {
+            _lyricsVisuals.Remove(lyrics);
+        }
+        else if (visual is KaraokeLineVisual karaoke)
+        {
+            _karaokeVisuals.Remove(karaoke);
+        }
+        else if (visual is CoverVisual cover)
+        {
+            _coverVisuals.Remove(cover);
+        }
+        else if (visual is ProgressVisual progress)
+        {
+            _progressVisuals.Remove(progress);
+        }
+
+        OverlayCanvas.Children.Remove(visual.Root);
     }
 
     private OverlayVisual? CreateVisual(ElementConfig element) => element.Type switch
@@ -517,6 +517,7 @@ public partial class MainWindow : Window
             candidate.SetSelected(_editMode && candidate == visual);
         }
 
+        SyncListSelection();
         if (visual is null)
         {
             SelectedElementLabel.Text = "未选中元素";
@@ -525,6 +526,190 @@ public partial class MainWindow : Window
 
         SyncPanel(visual);
     }
+
+    private void SyncListSelection()
+    {
+        _loadingElementList = true;
+        foreach (var itemObject in ElementListBox.Items)
+        {
+            var item = (ListBoxItem)itemObject;
+            item.IsSelected = item.Tag == _selected;
+        }
+
+        _loadingElementList = false;
+    }
+
+    private void ElementListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingElementList)
+        {
+            return;
+        }
+
+        Select(((ListBoxItem?)ElementListBox.SelectedItem)?.Tag as OverlayVisual);
+    }
+
+    private void RebuildElementList()
+    {
+        _loadingElementList = true;
+        ElementListBox.Items.Clear();
+        foreach (var visual in _visuals)
+        {
+            ElementListBox.Items.Add(CreateElementListItem(visual));
+        }
+
+        _loadingElementList = false;
+        SyncListSelection();
+    }
+
+    private ListBoxItem CreateElementListItem(OverlayVisual visual)
+    {
+        var check = new CheckBox
+        {
+            IsChecked = visual.Config.Visible,
+            Tag = visual,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        check.Click += ElementVisibility_Click;
+        var label = new TextBlock
+        {
+            Text = visual.DisplayName,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(6, 0, 0, 0),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD)),
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
+        var stack = new StackPanel { Orientation = Orientation.Horizontal };
+        stack.Children.Add(check);
+        stack.Children.Add(label);
+        return new ListBoxItem { Content = stack, Tag = visual };
+    }
+
+    private void ElementVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        var check = (CheckBox)sender;
+        if (check.Tag is not OverlayVisual visual)
+        {
+            return;
+        }
+
+        visual.Config.Visible = check.IsChecked == true;
+        if (_selected == visual && !_loadingPanel)
+        {
+            VisibleCheck.IsChecked = visual.Config.Visible;
+        }
+
+        RefreshElementVisibility();
+        SaveConfig();
+    }
+
+    private void UpdateListCheckState(OverlayVisual visual)
+    {
+        foreach (var itemObject in ElementListBox.Items)
+        {
+            var item = (ListBoxItem)itemObject;
+            if (item.Tag != visual)
+            {
+                continue;
+            }
+
+            if (item.Content is StackPanel { Children.Count: > 0 } stack && stack.Children[0] is CheckBox check)
+            {
+                check.IsChecked = visual.Config.Visible;
+            }
+
+            return;
+        }
+    }
+
+    private void AddElement_Click(object sender, RoutedEventArgs e)
+    {
+        if (NewElementTypeCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var type = ElementTypeChoices[NewElementTypeCombo.SelectedIndex].Type;
+        var element = ElementFactory.CreateElement(
+            type, _config.Elements.Select(existing => existing.Id), _currentBounds.Width, _currentBounds.Height);
+        if (element is null)
+        {
+            return;
+        }
+
+        _config.Elements.Add(element);
+        var visual = CreateVisual(element);
+        if (visual is null)
+        {
+            _config.Elements.Remove(element);
+            return;
+        }
+
+        RegisterVisual(visual);
+        SeedVisualFromCurrentTrack(visual);
+        RebuildElementList();
+        Select(visual);
+        RefreshElementVisibility();
+        SaveConfig();
+    }
+
+    private void DeleteElement_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selected is not null)
+        {
+            DeleteElement(_selected);
+        }
+    }
+
+    private void DeleteElement(OverlayVisual visual)
+    {
+        if (!_visuals.Remove(visual))
+        {
+            return;
+        }
+
+        UnregisterVisual(visual);
+        _config.Elements.Remove(visual.Config);
+        Select(null);
+        RebuildElementList();
+        RefreshElementVisibility();
+        SaveConfig();
+    }
+
+    /// <summary>
+    /// Feeds a freshly added visual the current track state (title, cover, lyrics document)
+    /// so it shows content immediately instead of waiting for the next track change.
+    /// </summary>
+    private void SeedVisualFromCurrentTrack(OverlayVisual visual)
+    {
+        var poll = _lastPoll;
+        if (visual is TitleArtistVisual titleArtist)
+        {
+            titleArtist.TitleText.Text = poll?.Title ?? "";
+            titleArtist.ArtistText.Text = poll is null ? "" : string.Join(" / ", poll.Artists);
+        }
+        else if (visual is VerticalLyricsVisual lyrics)
+        {
+            lyrics.SetDocument(_currentLyricsDocument);
+        }
+        else if (visual is KaraokeLineVisual karaoke)
+        {
+            karaoke.SetDocument(_currentLyricsDocument);
+        }
+        else if (visual is CoverVisual cover)
+        {
+            cover.SetCoverUrl(poll?.PicUrl);
+        }
+    }
+
+    private static readonly (string Type, string Label)[] ElementTypeChoices =
+    {
+        (ElementTypes.Cover, "封面"),
+        (ElementTypes.TitleArtist, "标题+作者"),
+        (ElementTypes.Progress, "进度"),
+        (ElementTypes.VerticalLyrics, "多行歌词"),
+        (ElementTypes.KaraokeLine, "卡拉 OK"),
+    };
 
     private void SyncPanel(OverlayVisual visual)
     {
@@ -600,7 +785,11 @@ public partial class MainWindow : Window
 
     private void CommitVisibility()
     {
-        if (CommitSelectedConfig(selected => selected.Config.Visible = VisibleCheck.IsChecked == true))
+        if (CommitSelectedConfig(selected =>
+            {
+                selected.Config.Visible = VisibleCheck.IsChecked == true;
+                UpdateListCheckState(selected);
+            }))
         {
             RefreshElementVisibility();
         }
@@ -968,6 +1157,7 @@ public partial class MainWindow : Window
 
     private void SetLyricsDocument(LyricsDocument? document)
     {
+        _currentLyricsDocument = document;
         foreach (var visual in _lyricsVisuals)
         {
             visual.SetDocument(document);
