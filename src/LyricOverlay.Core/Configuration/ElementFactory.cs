@@ -83,7 +83,8 @@ public static class ElementFactory
         ElementTypes.TitleArtist => new ElementConfig
         {
             Type = ElementTypes.TitleArtist,
-            X = boundsWidth / 2 - 250,
+            Width = ElementConfig.DefaultTitleWidth,
+            X = boundsWidth / 2,
             Y = boundsHeight * 0.72,
         },
         ElementTypes.Progress => new ElementConfig
@@ -101,7 +102,7 @@ public static class ElementFactory
         ElementTypes.KaraokeLine => new ElementConfig
         {
             Type = ElementTypes.KaraokeLine,
-            X = boundsWidth / 2 - 300,
+            X = boundsWidth / 2,
             Y = boundsHeight * 0.58,
         },
         _ => null,

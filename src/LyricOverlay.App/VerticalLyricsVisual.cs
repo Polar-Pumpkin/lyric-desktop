@@ -10,12 +10,14 @@ namespace LyricOverlay.App;
 /// Apple Music style multi-line lyrics element: the current line is centered, scaled up
 /// (default 1.15x) and highlighted; other lines are dimmed. A translation renders below the
 /// current line when available. Scrolling is frame-driven (see <see cref="UpdateFrame"/>) and
-/// follows the extrapolated playback position, so it is smooth and stops on pause. The current
-/// line's scale and highlight ease in gradually when the active line changes.
+/// follows the extrapolated playback position, so it is smooth and stops on pause.
+/// The highlight transition is also frame-driven: each slot's scale and opacity ease toward
+/// their targets, applied as a render transform and opacity so the text layout never reflows
+/// while animating. Slot heights are reserved at the current-line scale, so positions and the
+/// scroll offset stay stable during the transition — no re-measure, no flicker.
 /// </summary>
 public sealed class VerticalLyricsVisual : LyricsVisualBase
 {
-    private const double ViewportHeight = 560;
     private const int SlotsBeforeAndAfter = 8;
     private const double InactiveOpacity = 0.35;
     private const double EaseStepPerFrame = 0.25;
@@ -28,6 +30,8 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
     private readonly double[] _slotHeights;
     private readonly double[] _easedScale;
     private readonly double[] _easedOpacity;
+    private readonly double[] _easedTranslationOpacity;
+    private readonly int[] _slotLineIndex;
 
     private int _currentIndex = -1;
     private int _windowStart;
@@ -42,6 +46,9 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         _slotHeights = new double[slotCount];
         _easedScale = new double[slotCount];
         _easedOpacity = new double[slotCount];
+        _easedTranslationOpacity = new double[slotCount];
+        _slotLineIndex = new int[slotCount];
+        Array.Fill(_slotLineIndex, -1);
 
         _stackTransform = new TranslateTransform();
         _stack = new Canvas { RenderTransform = _stackTransform };
@@ -66,6 +73,9 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
 
     private Border Viewport { get; }
 
+    /// <summary>Visible height of the lyrics viewport, in DIPs (configurable via Config.Height).</summary>
+    private double ViewportHeight => Config.Height > 0 ? Config.Height : ElementConfig.DefaultViewportHeight;
+
     public override string DisplayName => $"多行歌词（{Config.Id}）";
 
     protected override void OnDocumentChanged()
@@ -83,6 +93,7 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         {
             ApplyTargets();
             Relayout();
+            ApplyVisuals();
         }
     }
 
@@ -101,13 +112,11 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
             _currentIndex = index;
             _windowStart = Math.Max(0, index - SlotsBeforeAndAfter);
             ApplyTargets();
-        }
-
-        var animating = EaseTowardTargets();
-        if (animating)
-        {
             Relayout();
         }
+
+        EaseTowardTargets();
+        ApplyVisuals();
 
         var slotIndex = index - _windowStart;
         var lineCenter = _slotTops[slotIndex] + _slotHeights[slotIndex] / 2;
@@ -136,12 +145,16 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         {
             ApplyTargets();
             Relayout();
+            ApplyVisuals();
         }
     }
 
     /// <summary>
-    /// Writes the target text, fonts, scales and opacities for the current window of lines.
-    /// Animated values (scale, opacity) are only recorded here and eased in per frame.
+    /// Writes the target text, fonts and highlight targets for the current window of lines.
+    /// When a slot's line changes, its eased values snap to the new targets so a slot that
+    /// jumps between windows never flashes a stale highlight. The translation visibility is
+    /// decided by the line's own properties (not its current-ness) so slot heights stay
+    /// stable; its opacity eases separately per frame.
     /// </summary>
     private void ApplyTargets()
     {
@@ -165,11 +178,17 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
             if (lineIndex > windowEnd)
             {
                 slot.Panel.Visibility = Visibility.Collapsed;
+                _slotLineIndex[slotIndex] = -1;
                 continue;
             }
 
             var line = lines[lineIndex];
             var isCurrent = lineIndex == _currentIndex;
+            var isNewLine = _slotLineIndex[slotIndex] != lineIndex;
+            if (isNewLine)
+            {
+                _slotLineIndex[slotIndex] = lineIndex;
+            }
 
             slot.MainText.FontFamily = fontFamily;
             slot.MainText.Foreground = brush;
@@ -178,21 +197,30 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
 
             var targetScale = isCurrent ? Config.CurrentLineScale : 1.0;
             var targetOpacity = isCurrent ? 1.0 : InactiveOpacity;
+            if (isNewLine)
+            {
+                _easedScale[slotIndex] = targetScale;
+                _easedOpacity[slotIndex] = targetOpacity;
+            }
+
             slot.TargetScale = targetScale;
             slot.TargetOpacity = targetOpacity;
 
-            var hasTranslation = isCurrent && GlobalShowTranslation && Config.ShowTranslation && line.Translation is not null;
+            var hasTranslation = GlobalShowTranslation && Config.ShowTranslation && line.Translation is not null;
             slot.TranslationText.FontFamily = fontFamily;
             slot.TranslationText.Foreground = brush;
             slot.TranslationText.TextAlignment = alignment;
+            slot.TranslationText.FontSize = Config.FontSize * TranslationFontScale;
+            slot.TranslationText.Text = line.Translation ?? "";
             slot.TranslationText.Visibility = hasTranslation ? Visibility.Visible : Visibility.Collapsed;
-            if (hasTranslation)
+
+            var targetTranslationOpacity = hasTranslation && isCurrent ? 0.75 : 0.0;
+            if (isNewLine)
             {
-                slot.TranslationText.FontSize = Config.FontSize * TranslationFontScale;
-                slot.TranslationText.Text = line.Translation;
-                slot.TranslationText.Opacity = 0.75;
+                _easedTranslationOpacity[slotIndex] = targetTranslationOpacity;
             }
 
+            slot.TargetTranslationOpacity = targetTranslationOpacity;
             slot.Panel.Visibility = Visibility.Visible;
         }
     }
@@ -205,10 +233,13 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         {
             var targetScale = _slots[i].TargetScale;
             var targetOpacity = _slots[i].TargetOpacity;
+            var targetTranslationOpacity = _slots[i].TargetTranslationOpacity;
             _easedScale[i] += (targetScale - _easedScale[i]) * EaseStepPerFrame;
             _easedOpacity[i] += (targetOpacity - _easedOpacity[i]) * EaseStepPerFrame;
+            _easedTranslationOpacity[i] += (targetTranslationOpacity - _easedTranslationOpacity[i]) * EaseStepPerFrame;
             if (Math.Abs(targetScale - _easedScale[i]) > EaseSettleEpsilon
-                || Math.Abs(targetOpacity - _easedOpacity[i]) > EaseSettleEpsilon)
+                || Math.Abs(targetOpacity - _easedOpacity[i]) > EaseSettleEpsilon
+                || Math.Abs(targetTranslationOpacity - _easedTranslationOpacity[i]) > EaseSettleEpsilon)
             {
                 animating = true;
             }
@@ -217,7 +248,42 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         return animating;
     }
 
-    /// <summary>Applies the eased sizes/opacities, measures every visible slot, and records its position.</summary>
+    /// <summary>
+    /// Applies the eased scale as a render transform on each main text and the eased
+    /// opacities. Only the transform and opacity change here — font sizes and slot
+    /// positions are frozen between relayouts, so nothing reflows mid-transition.
+    /// </summary>
+    private void ApplyVisuals()
+    {
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            var slot = _slots[i];
+            if (slot.Panel.Visibility != Visibility.Visible)
+            {
+                continue;
+            }
+
+            var scale = _easedScale[i];
+            if (Math.Abs(scale - 1.0) > EaseSettleEpsilon)
+            {
+                slot.MainText.RenderTransform = new ScaleTransform(
+                    scale, scale, slot.MainText.DesiredSize.Width / 2, slot.MainText.DesiredSize.Height / 2);
+            }
+            else
+            {
+                slot.MainText.RenderTransform = null;
+            }
+
+            slot.MainText.Opacity = _easedOpacity[i];
+            slot.TranslationText.Opacity = _easedTranslationOpacity[i];
+        }
+    }
+
+    /// <summary>
+    /// Measures every visible slot at the current-line scale (its largest possible size) and
+    /// records its reserved position, so animated scales never change the layout. Run only
+    /// when the window shifts or the config changes, never per frame.
+    /// </summary>
     private void Relayout()
     {
         double cursor = 0;
@@ -225,6 +291,7 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         Array.Clear(_slotTops);
         Array.Clear(_slotHeights);
 
+        var measureScale = Config.CurrentLineScale;
         for (var slotIndex = 0; slotIndex < _slots.Length; slotIndex++)
         {
             var slot = _slots[slotIndex];
@@ -233,9 +300,7 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
                 continue;
             }
 
-            slot.MainText.FontSize = Config.FontSize * _easedScale[slotIndex];
-            slot.MainText.Opacity = _easedOpacity[slotIndex];
-
+            slot.MainText.FontSize = Config.FontSize * measureScale;
             slot.Panel.Measure(new Size(Viewport.Width, double.PositiveInfinity));
             _slotTops[slotIndex] = cursor;
             _slotHeights[slotIndex] = slot.Panel.DesiredSize.Height;
@@ -278,5 +343,6 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         public TextBlock TranslationText { get; }
         public double TargetScale { get; set; } = 1.0;
         public double TargetOpacity { get; set; } = InactiveOpacity;
+        public double TargetTranslationOpacity { get; set; }
     }
 }

@@ -8,21 +8,21 @@ namespace LyricOverlay.App;
 
 /// <summary>
 /// Single-line karaoke element: shows the current lyric line whose text sweeps from the
-/// completed color to the remaining color with the intra-line playback fraction. A hard
-/// gradient edge at the fraction marks the sweep line (solid completed color before it,
-/// solid remaining color after). The sweep freezes on pause and corrects instantly on
-/// seek because it is frame-driven from the extrapolated position. Overlong lines
-/// truncate with an ellipsis at the configurable max width; an optional dimmed translation
-/// renders below the line.
+/// completed color to the remaining color with the intra-line playback fraction. The sweep
+/// follows the element's alignment — left-to-right for "Left", right-to-left for "Right",
+/// and from the line's center toward both ends for "Center" (see
+/// <see cref="KaraokeGradientLayout"/>). A hard gradient edge marks the sweep line. The
+/// sweep freezes on pause and corrects instantly on seek because it is frame-driven from
+/// the extrapolated position. Overlong lines truncate with an ellipsis at the configurable
+/// max width; an optional dimmed translation renders below the line.
 /// </summary>
 public sealed class KaraokeLineVisual : LyricsVisualBase
 {
     private readonly TextBlock _lineText;
     private readonly TextBlock _translationText;
-    private readonly GradientStop _completedStartStop;
-    private readonly GradientStop _completedEndStop;
-    private readonly GradientStop _remainingStartStop;
-    private readonly GradientStop _remainingEndStop;
+    private readonly GradientStop[] _stops;
+    private Color _completedColor;
+    private Color _remainingColor;
 
     public KaraokeLineVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
@@ -42,27 +42,26 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
         stack.Children.Add(_lineText);
         stack.Children.Add(_translationText);
 
-        _completedStartStop = new GradientStop();
-        _completedEndStop = new GradientStop();
-        _remainingStartStop = new GradientStop();
-        _remainingEndStop = new GradientStop();
+        _stops = new GradientStop[KaraokeGradientLayout.StopCount];
+        for (var i = 0; i < _stops.Length; i++)
+        {
+            _stops[i] = new GradientStop();
+        }
+
         _lineText.Foreground = new LinearGradientBrush
         {
             StartPoint = new Point(0, 0.5),
             EndPoint = new Point(1, 0.5),
-            GradientStops = new GradientStopCollection
-            {
-                _completedStartStop,
-                _completedEndStop,
-                _remainingStartStop,
-                _remainingEndStop,
-            },
+            GradientStops = new GradientStopCollection(_stops),
         };
 
         AttachContent(stack);
     }
 
     public override string DisplayName => $"卡拉 OK（{Config.Id}）";
+
+    /// <summary>The line text width changes per lyric line; keep the alignment anchor fixed instead of the top-left corner.</summary>
+    protected override bool PositionAnchorsToAlignment => true;
 
     protected override void OnDocumentChanged()
     {
@@ -90,10 +89,12 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
             _lineText.Text = line.Text;
         }
 
-        _completedStartStop.Offset = 0;
-        _completedEndStop.Offset = fraction;
-        _remainingStartStop.Offset = fraction;
-        _remainingEndStop.Offset = 1;
+        var layout = KaraokeGradientLayout.Build(Config.Alignment, fraction);
+        for (var i = 0; i < _stops.Length; i++)
+        {
+            _stops[i].Offset = layout[i].Offset;
+            _stops[i].Color = layout[i].Completed ? _completedColor : _remainingColor;
+        }
 
         if (_translationText.Text != (line.Translation ?? ""))
         {
@@ -124,12 +125,15 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
         _translationText.Opacity = 0.75;
         _translationText.TextAlignment = _lineText.TextAlignment;
 
-        var completed = ((SolidColorBrush)ParseColor(Config.KaraokeColor)).Color;
-        var remaining = ((SolidColorBrush)ParseColor(Config.KaraokeRemainingColor)).Color;
-        _completedStartStop.Color = completed;
-        _completedEndStop.Color = completed;
-        _remainingStartStop.Color = remaining;
-        _remainingEndStop.Color = remaining;
+        _completedColor = ((SolidColorBrush)ParseColor(Config.KaraokeColor)).Color;
+        _remainingColor = ((SolidColorBrush)ParseColor(Config.KaraokeRemainingColor)).Color;
+
+        var layout = KaraokeGradientLayout.Build(Config.Alignment, 0);
+        for (var i = 0; i < _stops.Length; i++)
+        {
+            _stops[i].Offset = layout[i].Offset;
+            _stops[i].Color = layout[i].Completed ? _completedColor : _remainingColor;
+        }
 
         RefreshTranslationVisibility();
     }

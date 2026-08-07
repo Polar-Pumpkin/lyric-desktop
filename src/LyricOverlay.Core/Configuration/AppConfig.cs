@@ -34,6 +34,12 @@ public sealed class ElementConfig
     /// <summary>Cover only: default square size in DIPs.</summary>
     public const double DefaultCoverSize = 220;
 
+    /// <summary>Vertical lyrics only: default viewport height in DIPs.</summary>
+    public const double DefaultViewportHeight = 560;
+
+    /// <summary>Title+artist only: default region width in DIPs (0 means hug the text).</summary>
+    public const double DefaultTitleWidth = 800;
+
     public string Id { get; set; } = "";
     public string Type { get; set; } = ElementTypes.TitleArtist;
     public bool Visible { get; set; } = true;
@@ -44,10 +50,12 @@ public sealed class ElementConfig
     public double FontSize { get; set; } = 28;
     public string FontColor { get; set; } = DefaultFontColor;
 
-    /// <summary>Element size in DIPs; 0 means the type's default size.</summary>
+    /// <summary>Element size in DIPs; 0 means the type's default size.
+    /// Vertical lyrics: the viewport height. Title+artist: the text region width.</summary>
     public double Width { get; set; }
 
-    /// <summary>Element size in DIPs; 0 means the type's default size.</summary>
+    /// <summary>Element size in DIPs; 0 means the type's default size.
+    /// Vertical lyrics: the viewport height.</summary>
     public double Height { get; set; }
 
     /// <summary>Progress only: whether the thin progress bar renders below the time text.</summary>
@@ -59,10 +67,12 @@ public sealed class ElementConfig
     /// <summary>Vertical lyrics only: spacing between lyric rows, in DIPs.</summary>
     public double LineSpacing { get; set; } = DefaultLineSpacing;
 
-    /// <summary>Vertical lyrics only: "Left", "Center", or "Right".</summary>
+    /// <summary>Vertical lyrics / karaoke / title+artist: "Left", "Center", or "Right".
+    /// Lyrics and title+artist align the text; karaoke sets the sweep direction.</summary>
     public string Alignment { get; set; } = DefaultAlignment;
 
-    /// <summary>Vertical lyrics only: max lyric width in DIPs (text wraps beyond this).</summary>
+    /// <summary>Vertical lyrics: max lyric width in DIPs (text wraps beyond this).
+    /// Karaoke: max line width before truncation.</summary>
     public double MaxWidth { get; set; } = DefaultMaxWidth;
 
     /// <summary>Vertical lyrics only: whether translations render under the current line.</summary>

@@ -132,15 +132,18 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <StackPanel x:Name="LyricsPanelSection" Visibility="Collapsed">
+                    <StackPanel x:Name="TitlePanelSection" Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="行距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                            <Slider x:Name="LineSpacingSlider" Minimum="0" Maximum="80" Width="130"
-                                    ValueChanged="LineSpacingSlider_ValueChanged" />
-                            <TextBlock x:Name="LineSpacingValueText" Width="40" TextAlignment="Right"
+                            <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="TitleWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinTitleWidth}"
+                                    Maximum="{x:Static core:ElementResizePolicy.MaxTitleWidth}" Width="130"
+                                    ValueChanged="TitleWidthSlider_ValueChanged" />
+                            <TextBlock x:Name="TitleWidthValueText" Width="40" TextAlignment="Right"
                                        Foreground="#DDDDDD" />
                         </StackPanel>
+                    </StackPanel>
 
+                    <StackPanel x:Name="AlignmentPanelSection" Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="对齐" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
                             <ComboBox x:Name="AlignmentCombo" Width="180"
@@ -149,6 +152,25 @@
                                 <ComboBoxItem Content="居中" Tag="Center" />
                                 <ComboBoxItem Content="右对齐" Tag="Right" />
                             </ComboBox>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="LyricsPanelSection" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="LyricsHeightSlider" Minimum="{x:Static core:ElementResizePolicy.MinViewportHeight}"
+                                    Maximum="{x:Static core:ElementResizePolicy.MaxViewportHeight}" Width="130"
+                                    ValueChanged="LyricsHeightSlider_ValueChanged" />
+                            <TextBlock x:Name="LyricsHeightValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="行距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="LineSpacingSlider" Minimum="0" Maximum="80" Width="130"
+                                    ValueChanged="LineSpacingSlider_ValueChanged" />
+                            <TextBlock x:Name="LineSpacingValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

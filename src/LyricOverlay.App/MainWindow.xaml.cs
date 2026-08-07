@@ -719,12 +719,15 @@ public partial class MainWindow : Window
         var isKaraoke = type == ElementTypes.KaraokeLine;
         var isCover = type == ElementTypes.Cover;
         var isProgress = type == ElementTypes.Progress;
+        var isTitleArtist = type == ElementTypes.TitleArtist;
         SelectedElementLabel.Text = visual.DisplayName;
+        AlignmentPanelSection.Visibility = isLyrics || isKaraoke || isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
         LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
         KaraokePanelSection.Visibility = isKaraoke ? Visibility.Visible : Visibility.Collapsed;
         FontPanelSection.Visibility = isCover ? Visibility.Collapsed : Visibility.Visible;
         CoverPanelSection.Visibility = isCover ? Visibility.Visible : Visibility.Collapsed;
         ProgressPanelSection.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
+        TitlePanelSection.Visibility = isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
 
         OpacitySlider.Value = visual.Config.Opacity;
         VisibleCheck.IsChecked = visual.Config.Visible;
@@ -735,19 +738,28 @@ public partial class MainWindow : Window
 
         if (isLyrics)
         {
-            LineSpacingSlider.Value = visual.Config.LineSpacing;
             AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
+            LyricsHeightSlider.Value = visual.Config.Height > 0 ? visual.Config.Height : ElementConfig.DefaultViewportHeight;
+            LyricsHeightValueText.Text = $"{LyricsHeightSlider.Value:0}";
+            LineSpacingSlider.Value = visual.Config.LineSpacing;
             MaxWidthSlider.Value = visual.Config.MaxWidth;
             ShowTranslationCheck.IsChecked = visual.Config.ShowTranslation;
             CurrentLineScaleSlider.Value = visual.Config.CurrentLineScale;
         }
         else if (isKaraoke)
         {
+            AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
             KaraokeColorBox.Text = visual.Config.KaraokeColor;
             UpdateColorSwatch(KaraokeColorSwatch, visual.Config.KaraokeColor);
             KaraokeRemainingColorBox.Text = visual.Config.KaraokeRemainingColor;
             UpdateColorSwatch(KaraokeRemainingColorSwatch, visual.Config.KaraokeRemainingColor);
             KaraokeMaxWidthSlider.Value = visual.Config.MaxWidth;
+        }
+        else if (isTitleArtist)
+        {
+            AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
+            TitleWidthSlider.Value = visual.Config.Width > 0 ? visual.Config.Width : ElementConfig.DefaultTitleWidth;
+            TitleWidthValueText.Text = $"{TitleWidthSlider.Value:0}";
         }
         else if (isCover)
         {
@@ -950,6 +962,20 @@ public partial class MainWindow : Window
         {
             selected.Config.LineSpacing = LineSpacingSlider.Value;
             LineSpacingValueText.Text = $"{LineSpacingSlider.Value:0}";
+        });
+
+    private void LyricsHeightSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.Height = LyricsHeightSlider.Value;
+            LyricsHeightValueText.Text = $"{LyricsHeightSlider.Value:0}";
+        });
+
+    private void TitleWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.Width = TitleWidthSlider.Value;
+            TitleWidthValueText.Text = $"{TitleWidthSlider.Value:0}";
         });
 
     private void AlignmentCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

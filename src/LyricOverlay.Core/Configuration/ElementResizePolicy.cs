@@ -43,11 +43,25 @@ public static class ElementResizePolicy
     /// <summary>Longest progress bar, in DIPs.</summary>
     public const double MaxBarWidth = 2000;
 
+    /// <summary>Shortest vertical lyrics viewport height, in DIPs.</summary>
+    public const double MinViewportHeight = 100;
+
+    /// <summary>Tallest vertical lyrics viewport height, in DIPs.</summary>
+    public const double MaxViewportHeight = 2000;
+
+    /// <summary>Narrowest title+artist text region, in DIPs.</summary>
+    public const double MinTitleWidth = 100;
+
+    /// <summary>Widest title+artist text region, in DIPs.</summary>
+    public const double MaxTitleWidth = 4000;
+
     /// <summary>
     /// Applies a corner drag of <paramref name="deltaWidth"/>/<paramref name="deltaHeight"/>
     /// (signed, corner already applied) to <paramref name="config"/>, mutating the size
     /// fields per type. <paramref name="referenceHeight"/> is the element's rendered height
-    /// when the drag started, used to scale font sizes proportionally. Returns the amount
+    /// when the drag started, used to scale font sizes proportionally;
+    /// <paramref name="referenceWidth"/> is the rendered width at drag start, used as the
+    /// baseline when a width-resizable type has no explicit width yet. Returns the amount
     /// the element's top-left must move; zero means that axis stays anchored.
     /// </summary>
     public static (double ShiftX, double ShiftY) ApplyResize(
@@ -55,7 +69,8 @@ public static class ElementResizePolicy
         ResizeCorner corner,
         double deltaWidth,
         double deltaHeight,
-        double referenceHeight)
+        double referenceHeight,
+        double referenceWidth = 0)
     {
         var isLeft = corner is ResizeCorner.TopLeft or ResizeCorner.BottomLeft;
         var isTop = corner is ResizeCorner.TopLeft or ResizeCorner.TopRight;
@@ -82,6 +97,17 @@ public static class ElementResizePolicy
             }
 
             case ElementTypes.VerticalLyrics:
+            {
+                var baseline = config.MaxWidth;
+                var width = MathUtils.Clamp(baseline + deltaWidth, MinMaxWidth, MaxMaxWidth);
+                config.MaxWidth = width;
+
+                var baselineHeight = config.Height > 0 ? config.Height : ElementConfig.DefaultViewportHeight;
+                var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinViewportHeight, MaxViewportHeight);
+                config.Height = height;
+                return (isLeft ? baseline - width : 0, isTop ? baselineHeight - height : 0);
+            }
+
             case ElementTypes.KaraokeLine:
             {
                 var baseline = config.MaxWidth;
@@ -92,7 +118,10 @@ public static class ElementResizePolicy
 
             case ElementTypes.TitleArtist:
             {
-                return (0, ScaleFontTopShift(config, deltaHeight, referenceHeight, isTop));
+                var baseline = config.Width > 0 ? config.Width : referenceWidth;
+                var width = MathUtils.Clamp(baseline + deltaWidth, MinTitleWidth, MaxTitleWidth);
+                config.Width = width;
+                return (isLeft ? baseline - width : 0, ScaleFontTopShift(config, deltaHeight, referenceHeight, isTop));
             }
 
             default:

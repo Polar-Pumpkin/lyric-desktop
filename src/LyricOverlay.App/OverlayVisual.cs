@@ -27,6 +27,7 @@ public abstract class OverlayVisual
     private bool _resizing;
     private Point _resizeStart;
     private double _resizeStartHeight;
+    private double _resizeStartWidth;
     private ResizeCorner _resizeCorner;
 
     protected OverlayVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
@@ -35,6 +36,7 @@ public abstract class OverlayVisual
         _canvas = canvas;
         _onLayoutChanged = onLayoutChanged;
         Root = new Grid();
+        Root.LayoutUpdated += (_, _) => RepositionIfWidthChanged();
     }
 
     /// <summary>Config this visual renders; the source of truth for all properties.</summary>
@@ -50,6 +52,24 @@ public abstract class OverlayVisual
     public abstract bool HasContent { get; }
 
     /// <summary>
+    /// Whether Config.X is the element's horizontal alignment anchor instead of its top-left
+    /// corner. Types whose width follows their content (karaoke line, title+artist) opt in so
+    /// content-driven size changes keep the aligned point (left edge, center, or right edge)
+    /// fixed instead of growing from the top-left corner.
+    /// </summary>
+    protected virtual bool PositionAnchorsToAlignment => false;
+
+    /// <summary>Anchor position as a fraction of the element width: 0 = left edge, 1 = right edge, 0.5 = center.</summary>
+    private double AnchorFraction => Config.Alignment switch
+    {
+        "Left" => 0,
+        "Right" => 1,
+        _ => 0.5,
+    };
+
+    private double _lastPositionedWidth = double.NaN;
+
+    /// <summary>
     /// Adds content (before the selection box so it stays on top) and wires drag events.
     /// Must be called by subclass constructors once the content is built.
     /// </summary>
@@ -63,8 +83,37 @@ public abstract class OverlayVisual
     public virtual void ApplyConfig()
     {
         Root.Opacity = Config.Opacity;
-        Canvas.SetLeft(Root, Config.X);
+        ApplyPosition();
+    }
+
+    /// <summary>
+    /// Positions the root so Config.X is its top-left corner, or — for anchored types — so
+    /// the alignment anchor (left edge, center, or right edge) sits exactly at Config.X.
+    /// </summary>
+    private void ApplyPosition()
+    {
+        var x = Config.X;
+        if (PositionAnchorsToAlignment)
+        {
+            x -= AnchorFraction * Root.ActualWidth;
+        }
+
+        _lastPositionedWidth = Root.ActualWidth;
+        Canvas.SetLeft(Root, x);
         Canvas.SetTop(Root, Config.Y);
+    }
+
+    /// <summary>
+    /// Re-anchors the element after a layout pass when its rendered width changed (e.g. the
+    /// karaoke line or the title text changed length): the aligned anchor stays put, so the
+    /// element shifts instead of growing from its top-left corner.
+    /// </summary>
+    private void RepositionIfWidthChanged()
+    {
+        if (PositionAnchorsToAlignment && Math.Abs(Root.ActualWidth - _lastPositionedWidth) > 0.5)
+        {
+            ApplyPosition();
+        }
     }
 
     /// <summary>Refreshes whether the element is shown, based on host state and own content.</summary>
@@ -102,12 +151,33 @@ public abstract class OverlayVisual
 
         var current = e.GetPosition(_canvas);
         var delta = current - _dragStart;
-        var x = Clamp(_dragOriginX + delta.X, 0, Math.Max(0, _canvas.ActualWidth - Root.ActualWidth));
+        var x = Clamp(_dragOriginX + delta.X, MinAnchorX(), MaxAnchorX());
         var y = Clamp(_dragOriginY + delta.Y, 0, Math.Max(0, _canvas.ActualHeight - Root.ActualHeight));
         Config.X = x;
         Config.Y = y;
-        Canvas.SetLeft(Root, x);
-        Canvas.SetTop(Root, y);
+        ApplyPosition();
+    }
+
+    /// <summary>Smallest Config.X that keeps the element inside the canvas: the anchor itself (anchored) or 0.</summary>
+    private double MinAnchorX()
+    {
+        if (!PositionAnchorsToAlignment)
+        {
+            return 0;
+        }
+
+        return AnchorFraction * Root.ActualWidth;
+    }
+
+    /// <summary>Largest Config.X that keeps the element inside the canvas: anchor minus its offset from the right edge.</summary>
+    private double MaxAnchorX()
+    {
+        if (!PositionAnchorsToAlignment)
+        {
+            return Math.Max(0, _canvas.ActualWidth - Root.ActualWidth);
+        }
+
+        return Math.Max(MinAnchorX(), _canvas.ActualWidth - (1 - AnchorFraction) * Root.ActualWidth);
     }
 
     protected void EndDrag()
@@ -200,6 +270,7 @@ public abstract class OverlayVisual
         _resizeCorner = corner;
         _resizeStart = e.GetPosition(_canvas);
         _resizeStartHeight = Root.ActualHeight;
+        _resizeStartWidth = Root.ActualWidth;
         Root.CaptureMouse();
     }
 
@@ -221,13 +292,36 @@ public abstract class OverlayVisual
             _ => (-dx, -dy),
         };
 
-        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(Config, _resizeCorner, dw, dh, _resizeStartHeight);
-        var x = Clamp(Config.X + shiftX, 0, Math.Max(0, _canvas.ActualWidth - 1));
+        double shiftX;
+        double shiftY;
+        if (PositionAnchorsToAlignment)
+        {
+            var anchor = AnchorFraction;
+            var isLeft = _resizeCorner is ResizeCorner.TopLeft or ResizeCorner.BottomLeft;
+            var scale = (anchor == 0 && isLeft) || (anchor == 1 && !isLeft)
+                ? 1.0
+                : isLeft
+                    ? 1.0 / anchor
+                    : 1.0 / (1.0 - anchor);
+            var (sx, sy) = ElementResizePolicy.ApplyResize(
+                Config, _resizeCorner, dw * scale, dh, _resizeStartHeight, _resizeStartWidth);
+            shiftX = anchor == 0 && isLeft
+                ? sx
+                : anchor == 1 && !isLeft
+                    ? dw
+                    : 0;
+            shiftY = sy;
+        }
+        else
+        {
+            (shiftX, shiftY) = ElementResizePolicy.ApplyResize(
+                Config, _resizeCorner, dw, dh, _resizeStartHeight, _resizeStartWidth);
+        }
+
+        var x = Clamp(Config.X + shiftX, MinAnchorX(), MaxAnchorX());
         var y = Clamp(Config.Y + shiftY, 0, Math.Max(0, _canvas.ActualHeight - 1));
         Config.X = x;
         Config.Y = y;
-        Canvas.SetLeft(Root, x);
-        Canvas.SetTop(Root, y);
         ApplyConfig();
     }
 
