@@ -271,6 +271,17 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="扫色方向" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="KaraokeSweepDirectionCombo" Width="180"
+                                      SelectionChanged="KaraokeSweepDirectionCombo_SelectionChanged">
+                                <ComboBoxItem Content="跟随对齐" Tag="FollowAlignment" />
+                                <ComboBoxItem Content="从左到右" Tag="LeftToRight" />
+                                <ComboBoxItem Content="从右到左" Tag="RightToLeft" />
+                                <ComboBoxItem Content="从中间展开" Tag="CenterOut" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
                             <Slider x:Name="KaraokeMaxWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinMaxWidth}"
                                     Maximum="{x:Static core:ElementResizePolicy.MaxMaxWidth}" Width="130"

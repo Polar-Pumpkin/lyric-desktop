@@ -88,6 +88,9 @@ public sealed class ElementConfig
 
     /// <summary>Karaoke only: line-change transition.</summary>
     public KaraokeTransition KaraokeTransition { get; set; } = KaraokeTransition.Fade;
+
+    /// <summary>Karaoke only: sweep (fill) direction, independent of <see cref="Alignment"/>.</summary>
+    public KaraokeSweepDirection KaraokeSweepDirection { get; set; } = KaraokeSweepDirection.FollowAlignment;
 }
 
 public sealed class AppConfig

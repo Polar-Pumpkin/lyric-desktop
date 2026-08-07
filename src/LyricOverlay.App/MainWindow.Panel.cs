@@ -234,6 +234,7 @@ public partial class MainWindow
         {
             AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
             KaraokeTransitionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeTransitionValues, visual.Config.KaraokeTransition));
+            KaraokeSweepDirectionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeSweepDirectionValues, visual.Config.KaraokeSweepDirection));
             KaraokeColorBox.Text = visual.Config.KaraokeColor;
             UpdateColorSwatch(KaraokeColorSwatch, visual.Config.KaraokeColor);
             KaraokeRemainingColorBox.Text = visual.Config.KaraokeRemainingColor;
@@ -490,6 +491,17 @@ public partial class MainWindow
         CommitSelectedConfig(selected => selected.Config.KaraokeTransition = value);
     }
 
+    private void KaraokeSweepDirectionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (KaraokeSweepDirectionCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var value = KaraokeSweepDirectionValues[KaraokeSweepDirectionCombo.SelectedIndex];
+        CommitSelectedConfig(selected => selected.Config.KaraokeSweepDirection = value);
+    }
+
     private void MaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitMaxWidthValue(MaxWidthSlider, MaxWidthValueText);
 
@@ -582,6 +594,9 @@ public partial class MainWindow
 
     private static readonly KaraokeTransition[] KaraokeTransitionValues =
         { KaraokeTransition.None, KaraokeTransition.Fade, KaraokeTransition.SlideUp, KaraokeTransition.SlideLeft };
+
+    private static readonly KaraokeSweepDirection[] KaraokeSweepDirectionValues =
+        { KaraokeSweepDirection.FollowAlignment, KaraokeSweepDirection.LeftToRight, KaraokeSweepDirection.RightToLeft, KaraokeSweepDirection.CenterOut };
 
     private static readonly PresetPosition[] PresetPositions =
     {

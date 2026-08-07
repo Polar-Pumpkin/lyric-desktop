@@ -9,12 +9,12 @@ namespace LyricOverlay.App;
 /// <summary>
 /// Single-line karaoke element: shows the current lyric line whose text sweeps from the
 /// completed color to the remaining color with the intra-line playback fraction. The sweep
-/// follows the element's alignment — left-to-right for "Left", right-to-left for "Right",
-/// and from the line's center toward both ends for "Center" (see
-/// <see cref="KaraokeGradientLayout"/>). A hard gradient edge marks the sweep line. The
-/// sweep freezes on pause and corrects instantly on seek because it is frame-driven from
-/// the extrapolated position. Overlong lines truncate with an ellipsis at the configurable
-/// max width; an optional dimmed translation renders below the line.
+/// direction is its own config setting (see <see cref="KaraokeGradientLayout"/>) — left-to-right,
+/// right-to-left, or center-out — defaulting to following the text alignment. A hard gradient
+/// edge marks the sweep line. The sweep freezes on pause and corrects instantly on seek
+/// because it is frame-driven from the extrapolated position. Overlong lines truncate with
+/// an ellipsis at the configurable max width; an optional dimmed translation renders below
+/// the line.
 /// Line changes animate with a selectable transition (Config.KaraokeTransition: none, fade,
 /// slide up, or slide left), eased per frame on the whole stack so the sweep and translation
 /// move together.
@@ -107,7 +107,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
             StartTransition();
         }
 
-        var layout = KaraokeGradientLayout.Build(Config.Alignment, fraction);
+        var layout = KaraokeGradientLayout.Build(Config.KaraokeSweepDirection, Config.Alignment, fraction);
         for (var i = 0; i < _stops.Length; i++)
         {
             _stops[i].Offset = layout[i].Offset;
@@ -153,7 +153,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
         _completedColor = ((SolidColorBrush)ParseColor(Config.KaraokeColor)).Color;
         _remainingColor = ((SolidColorBrush)ParseColor(Config.KaraokeRemainingColor)).Color;
 
-        var layout = KaraokeGradientLayout.Build(Config.Alignment, 0);
+        var layout = KaraokeGradientLayout.Build(Config.KaraokeSweepDirection, Config.Alignment, 0);
         for (var i = 0; i < _stops.Length; i++)
         {
             _stops[i].Offset = layout[i].Offset;

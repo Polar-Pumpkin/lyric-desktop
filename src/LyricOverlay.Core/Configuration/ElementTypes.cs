@@ -15,13 +15,26 @@ public enum ElementType
     KaraokeLine,
 }
 
-/// <summary>Text alignment for lyrics/title+artist elements and the karaoke sweep direction.
+/// <summary>Text alignment for lyrics/title+artist elements.
 /// <see cref="Center"/> (the zero value) is the fallback for unrecognized or null values.</summary>
 public enum ElementAlignment
 {
     Center = 0,
     Left,
     Right,
+}
+
+/// <summary>
+/// Karaoke sweep (fill) direction, independent of the text alignment.
+/// <see cref="FollowAlignment"/> (the zero value) keeps the legacy behavior where the
+/// sweep follows the text alignment; it is also the fallback for unrecognized values.
+/// </summary>
+public enum KaraokeSweepDirection
+{
+    FollowAlignment = 0,
+    LeftToRight,
+    RightToLeft,
+    CenterOut,
 }
 
 /// <summary>Karaoke line-change animation.</summary>
