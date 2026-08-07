@@ -48,13 +48,15 @@ public enum KaraokeTransition
 
 /// <summary>
 /// Progress element render style. <see cref="Bar"/> (the zero value) is the fallback for
-/// unrecognized or null style values; <see cref="Wavy"/> is a reserved future value that
-/// currently renders like <see cref="Bar"/>.
+/// unrecognized or null style values; <see cref="None"/> hides the progress display and
+/// renders the time text alone (pure text mode); <see cref="Wavy"/> is a reserved future
+/// value that currently renders like <see cref="Bar"/>.
 /// </summary>
 public enum ProgressStyle
 {
     Bar = 0,
     Ring,
+    None,
     Wavy,
 }
 

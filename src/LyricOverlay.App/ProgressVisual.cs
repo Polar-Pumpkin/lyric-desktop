@@ -107,6 +107,16 @@ public sealed class ProgressVisual : OverlayVisual<ProgressConfig>
             text.Foreground = ParseColor(Config.FontColor);
         }
 
+        var spacing = Config.TextSpacing;
+        _barTopText.Margin = new Thickness(0, 0, 0, spacing);
+        _barBottomText.Margin = new Thickness(0, spacing, 0, 0);
+        _barLeftText.Margin = new Thickness(0, 0, spacing, 0);
+        _barRightText.Margin = new Thickness(spacing, 0, 0, 0);
+        _ringTopText.Margin = new Thickness(0, 0, 0, spacing);
+        _ringBottomText.Margin = new Thickness(0, spacing, 0, 0);
+        _ringLeftText.Margin = new Thickness(0, 0, spacing, 0);
+        _ringRightText.Margin = new Thickness(spacing, 0, 0, 0);
+
         var width = Math.Max(Config.BarWidth, ElementResizePolicy.MinBarWidth);
         _barTrack.Width = width;
         _barTrack.Background = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
@@ -121,6 +131,7 @@ public sealed class ProgressVisual : OverlayVisual<ProgressConfig>
         _ringFill.StrokeThickness = thickness;
         _ringTrack.Stroke = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
         _ringFill.Stroke = BuildRingGradient(color, diameter);
+        _ringTrack.Data = BuildRingArc(1, diameter, thickness);
 
         var isRing = Config.Style == ProgressStyle.Ring;
         _barContent.Visibility = isRing ? Visibility.Collapsed : Visibility.Visible;
@@ -267,14 +278,14 @@ public sealed class ProgressVisual : OverlayVisual<ProgressConfig>
         if (ratio >= 1)
         {
             var bottom = new Point(center.X, center.Y + radius);
-            figure.Segments.Add(new ArcSegment(bottom, new Size(radius, radius), 0, false, SweepDirection.Clockwise, false));
-            figure.Segments.Add(new ArcSegment(start, new Size(radius, radius), 0, false, SweepDirection.Clockwise, false));
+            figure.Segments.Add(new ArcSegment(bottom, new Size(radius, radius), 0, false, SweepDirection.Clockwise, true));
+            figure.Segments.Add(new ArcSegment(start, new Size(radius, radius), 0, false, SweepDirection.Clockwise, true));
         }
         else
         {
             var angle = ratio * 2 * Math.PI;
             var end = new Point(center.X + radius * Math.Sin(angle), center.Y - radius * Math.Cos(angle));
-            figure.Segments.Add(new ArcSegment(end, new Size(radius, radius), 0, ratio > 0.5, SweepDirection.Clockwise, false));
+            figure.Segments.Add(new ArcSegment(end, new Size(radius, radius), 0, ratio > 0.5, SweepDirection.Clockwise, true));
         }
 
         var geometry = new PathGeometry();

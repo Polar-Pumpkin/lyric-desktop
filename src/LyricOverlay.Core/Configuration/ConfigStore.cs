@@ -51,6 +51,14 @@ public sealed class ConfigStore
                 karaoke.KaraokeColor ??= KaraokeLineConfig.DefaultKaraokeColor;
                 karaoke.KaraokeRemainingColor ??= KaraokeLineConfig.DefaultKaraokeRemainingColor;
             }
+
+            if (element is ProgressConfig progress
+                && progress.Style == ProgressStyle.Bar
+                && !progress.ShowProgressBar)
+            {
+                progress.Style = ProgressStyle.None;
+                progress.ShowProgressBar = true;
+            }
         }
 
         config.TargetDisplayDeviceName ??= "";

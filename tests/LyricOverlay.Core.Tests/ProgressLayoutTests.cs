@@ -89,6 +89,26 @@ public sealed class ProgressLayoutTests
     }
 
     [Fact]
+    public void NoneStyle_MergesAllVisiblePiecesIntoSingleRow_IgnoringAnchors()
+    {
+        var config = new ProgressConfig
+        {
+            Style = ProgressStyle.None,
+            ShowProgressBar = true,
+            TotalTimeAnchor = PieceAnchor.Right,
+            ShowRemainingTime = true,
+            RemainingTimeAnchor = PieceAnchor.Left,
+        };
+        var plan = ProgressLayout.Plan(config, 222, 245);
+
+        Assert.True(plan.IsPlainText);
+        Assert.Equal("3:42 / -0:23 / 4:05", plan.PlainTextRow);
+        Assert.Null(plan.TopRow);
+        Assert.Null(plan.LeftRow);
+        Assert.Null(plan.RightRow);
+    }
+
+    [Fact]
     public void BarHidden_AllPiecesHidden_ProducesNoRow()
     {
         var config = new ProgressConfig

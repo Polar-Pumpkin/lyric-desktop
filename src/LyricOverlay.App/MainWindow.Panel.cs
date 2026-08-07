@@ -259,13 +259,19 @@ public partial class MainWindow
         }
         else if (config is ProgressConfig progress)
         {
-            ProgressStyleCombo.SelectedIndex = progress.Style == ProgressStyle.Ring ? 1 : 0;
+            ProgressStyleCombo.SelectedIndex = progress.Style switch
+            {
+                ProgressStyle.Ring => 1,
+                ProgressStyle.None => 2,
+                _ => 0,
+            };
             ApplyProgressStylePanel(progress.Style);
             PopulateProgressPiecePanel(progress);
-            ShowProgressBarCheck.IsChecked = progress.ShowProgressBar;
             BarWidthSlider.Value = progress.BarWidth;
             RingDiameterSlider.Value = progress.RingDiameter;
             RingThicknessSlider.Value = progress.RingThickness;
+            TextSpacingSlider.Value = progress.TextSpacing;
+            TextSpacingValueText.Text = $"{progress.TextSpacing:0}";
         }
 
         _loadingPanel = false;
@@ -595,18 +601,18 @@ public partial class MainWindow
             HeightValueText.Text = $"{HeightSlider.Value:0}";
         });
 
-    private void ShowProgressBarCheck_Checked(object sender, RoutedEventArgs e) => CommitShowProgressBar();
-
-    private void ShowProgressBarCheck_Unchecked(object sender, RoutedEventArgs e) => CommitShowProgressBar();
-
-    private void CommitShowProgressBar()
-        => CommitSelectedConfig<ProgressConfig>(config => config.ShowProgressBar = ShowProgressBarCheck.IsChecked == true);
-
     private void BarWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<ProgressConfig>(config =>
         {
             config.BarWidth = BarWidthSlider.Value;
             BarWidthValueText.Text = $"{BarWidthSlider.Value:0}";
+        });
+
+    private void TextSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<ProgressConfig>(config =>
+        {
+            config.TextSpacing = TextSpacingSlider.Value;
+            TextSpacingValueText.Text = $"{TextSpacingSlider.Value:0}";
         });
 
     private void ProgressStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -628,9 +634,8 @@ public partial class MainWindow
     /// <summary>Shows the bar or ring parameter group, matching the current style.</summary>
     private void ApplyProgressStylePanel(ProgressStyle style)
     {
-        var isRing = style == ProgressStyle.Ring;
-        ProgressBarGroup.Visibility = isRing ? Visibility.Collapsed : Visibility.Visible;
-        ProgressRingGroup.Visibility = isRing ? Visibility.Visible : Visibility.Collapsed;
+        ProgressBarGroup.Visibility = style is ProgressStyle.Bar or ProgressStyle.Wavy ? Visibility.Visible : Visibility.Collapsed;
+        ProgressRingGroup.Visibility = style == ProgressStyle.Ring ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Syncs the four time-piece rows from the config; the center anchor is only

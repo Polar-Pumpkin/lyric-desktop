@@ -73,7 +73,7 @@ public static class ProgressLayout
         AddPiece(pieces, ProgressPiece.Percent, config.ShowPercent, ProgressTime.FormatPercent(positionSeconds, durationSeconds));
 
         var isRing = config.Style == ProgressStyle.Ring;
-        var isPlainText = !isRing && !config.ShowProgressBar;
+        var isPlainText = config.Style == ProgressStyle.None || (!isRing && !config.ShowProgressBar);
         if (isPlainText)
         {
             return new ProgressLayoutPlan(

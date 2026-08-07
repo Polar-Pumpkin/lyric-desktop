@@ -119,12 +119,19 @@ public sealed class ProgressConfig : TextElementConfig
     /// <summary>Default ring thickness, in DIPs.</summary>
     public const double DefaultRingThickness = 8;
 
+    /// <summary>Default gap between the time rows and the progress display, in DIPs.</summary>
+    public const double DefaultTextSpacing = 8;
+
     public override ElementType Kind => ElementType.Progress;
 
-    /// <summary>Render style: bar or ring (<see cref="ProgressStyle.Wavy"/> is reserved and renders as bar).</summary>
+    /// <summary>Render style: bar, ring, or none (pure text mode); <see cref="ProgressStyle.Wavy"/> is reserved and renders as bar.</summary>
     public ProgressStyle Style { get; set; } = ProgressStyle.Bar;
 
-    /// <summary>Whether the thin progress bar renders below the time text.</summary>
+    /// <summary>
+    /// Legacy bar-visibility switch, superseded by <see cref="Style"/> == <see cref="ProgressStyle.None"/>.
+    /// Kept so pre-upgrade configs load with their appearance intact; <see cref="ConfigStore"/> migrates
+    /// hidden bars to the none style on load.
+    /// </summary>
     public bool ShowProgressBar { get; set; } = true;
 
     /// <summary>Width of the progress bar in DIPs.</summary>
@@ -135,6 +142,9 @@ public sealed class ProgressConfig : TextElementConfig
 
     /// <summary>Ring stroke thickness in DIPs.</summary>
     public double RingThickness { get; set; } = DefaultRingThickness;
+
+    /// <summary>Gap between the time rows and the progress display, in DIPs.</summary>
+    public double TextSpacing { get; set; } = DefaultTextSpacing;
 
     /// <summary>Whether the elapsed-time piece renders.</summary>
     public bool ShowElapsedTime { get; set; } = true;

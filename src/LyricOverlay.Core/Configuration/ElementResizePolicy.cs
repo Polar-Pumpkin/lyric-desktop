@@ -100,6 +100,9 @@ public static class ElementResizePolicy
                 return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
             }
 
+            case ProgressConfig progress when progress.Style == ProgressStyle.None:
+                return (0, 0);
+
             case ProgressConfig progress when progress.Style == ProgressStyle.Ring:
             {
                 var baseline = progress.RingDiameter;

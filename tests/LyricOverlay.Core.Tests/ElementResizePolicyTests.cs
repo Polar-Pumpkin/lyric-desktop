@@ -164,6 +164,18 @@ public sealed class ElementResizePolicyTests
     }
 
     [Fact]
+    public void ProgressNone_Resize_DoesNothing()
+    {
+        var config = new ProgressConfig { Style = ProgressStyle.None, BarWidth = 400, RingDiameter = 160 };
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 50, 60);
+
+        Assert.Equal(0, shiftX);
+        Assert.Equal(0, shiftY);
+        Assert.Equal(400, config.BarWidth);
+        Assert.Equal(160, config.RingDiameter);
+    }
+
+    [Fact]
     public void Lyrics_WidthChangesMaxWidth_HeightResizesViewport()
     {
         var config = new VerticalLyricsConfig { MaxWidth = 1600, FontSize = 28, Height = 560 };

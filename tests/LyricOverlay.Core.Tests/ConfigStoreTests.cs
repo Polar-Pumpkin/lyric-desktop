@@ -205,7 +205,7 @@ public sealed class ConfigStoreTests : IDisposable
         config.Elements.Add(new ProgressConfig
         {
             Id = "progress-1",
-            ShowProgressBar = false,
+            Style = ProgressStyle.None,
             BarWidth = 600,
         });
 
@@ -220,7 +220,7 @@ public sealed class ConfigStoreTests : IDisposable
 
         var progress = Assert.IsType<ProgressConfig>(loaded.Elements[1]);
         Assert.Equal(ElementType.Progress, progress.Kind);
-        Assert.False(progress.ShowProgressBar);
+        Assert.Equal(ProgressStyle.None, progress.Style);
         Assert.Equal(600, progress.BarWidth);
     }
 
@@ -250,13 +250,14 @@ public sealed class ConfigStoreTests : IDisposable
         var progress = Assert.IsType<ProgressConfig>(element);
         Assert.True(progress.ShowProgressBar);
         Assert.Equal(ProgressConfig.DefaultBarWidth, progress.BarWidth);
+        Assert.Equal(ProgressConfig.DefaultTextSpacing, progress.TextSpacing);
     }
 
     [Fact]
-    public void Load_WhenProgressStyleMissing_UsesBarWithRingDefaults()
+    public void Load_WhenProgressStyleMissing_UsesBarWithStyleDefaults()
     {
         File.WriteAllText(_store.Path, """
-            { "elements": [ { "id": "el-1", "type": "Progress", "showProgressBar": false, "barWidth": 520 } ] }
+            { "elements": [ { "id": "el-1", "type": "Progress", "barWidth": 520 } ] }
             """);
 
         var element = Assert.Single(_store.Load().Elements);
@@ -265,8 +266,49 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal(ProgressStyle.Bar, progress.Style);
         Assert.Equal(ProgressConfig.DefaultRingDiameter, progress.RingDiameter);
         Assert.Equal(ProgressConfig.DefaultRingThickness, progress.RingThickness);
-        Assert.False(progress.ShowProgressBar);
+        Assert.True(progress.ShowProgressBar);
         Assert.Equal(520, progress.BarWidth);
+    }
+
+    [Fact]
+    public void Load_LegacyBarWithHiddenProgressBar_MigratesToNoneStyle()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress", "showProgressBar": false, "barWidth": 520 } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(ProgressStyle.None, progress.Style);
+        Assert.True(progress.ShowProgressBar);
+        Assert.Equal(520, progress.BarWidth);
+    }
+
+    [Fact]
+    public void Load_LegacyRingWithHiddenProgressBar_KeepsRingStyle()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress", "style": "Ring", "showProgressBar": false } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(ProgressStyle.Ring, progress.Style);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsTextSpacing()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ProgressConfig { Id = "progress-1", TextSpacing = 16 });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(16, progress.TextSpacing);
     }
 
     [Fact]
