@@ -43,6 +43,18 @@ public static class ElementResizePolicy
     /// <summary>Longest progress bar, in DIPs.</summary>
     public const double MaxBarWidth = 2000;
 
+    /// <summary>Smallest ring diameter, in DIPs.</summary>
+    public const double MinRingDiameter = 40;
+
+    /// <summary>Largest ring diameter, in DIPs.</summary>
+    public const double MaxRingDiameter = 800;
+
+    /// <summary>Thinnest ring stroke, in DIPs.</summary>
+    public const double MinRingThickness = 2;
+
+    /// <summary>Thickest ring stroke, in DIPs.</summary>
+    public const double MaxRingThickness = 40;
+
     /// <summary>Shortest vertical lyrics viewport height, in DIPs.</summary>
     public const double MinViewportHeight = 100;
 
@@ -86,6 +98,14 @@ public static class ElementResizePolicy
                 cover.Width = width;
                 cover.Height = height;
                 return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
+            }
+
+            case ProgressConfig progress when progress.Style == ProgressStyle.Ring:
+            {
+                var baseline = progress.RingDiameter;
+                var diameter = MathUtils.Clamp(baseline + deltaWidth, MinRingDiameter, MaxRingDiameter);
+                progress.RingDiameter = diameter;
+                return (isLeft ? baseline - diameter : 0, isTop ? baseline - diameter : 0);
             }
 
             case ProgressConfig progress:

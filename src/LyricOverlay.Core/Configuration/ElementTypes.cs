@@ -47,6 +47,33 @@ public enum KaraokeTransition
 }
 
 /// <summary>
+/// Progress element render style. <see cref="Bar"/> (the zero value) is the fallback for
+/// unrecognized or null style values; <see cref="Wavy"/> is a reserved future value that
+/// currently renders like <see cref="Bar"/>.
+/// </summary>
+public enum ProgressStyle
+{
+    Bar = 0,
+    Ring,
+    Wavy,
+}
+
+/// <summary>
+/// Placement of a progress time piece relative to the progress display. <see cref="Top"/>
+/// (the zero value) is the fallback for unrecognized or null values. <see cref="Center"/>
+/// is only usable by the ring style; the bar style's planner folds center pieces into the
+/// top row and the editor does not offer the option.
+/// </summary>
+public enum PieceAnchor
+{
+    Top = 0,
+    Bottom,
+    Left,
+    Right,
+    Center,
+}
+
+/// <summary>
 /// Single registry for element-type facts: the UI display label and the id slug.
 /// Every fact about a type lives here, so adding a type touches this file plus the
 /// renderers — not a switch spread across eight files.

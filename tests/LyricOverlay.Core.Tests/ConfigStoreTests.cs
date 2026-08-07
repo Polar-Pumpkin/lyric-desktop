@@ -253,6 +253,160 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_WhenProgressStyleMissing_UsesBarWithRingDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress", "showProgressBar": false, "barWidth": 520 } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(ProgressStyle.Bar, progress.Style);
+        Assert.Equal(ProgressConfig.DefaultRingDiameter, progress.RingDiameter);
+        Assert.Equal(ProgressConfig.DefaultRingThickness, progress.RingThickness);
+        Assert.False(progress.ShowProgressBar);
+        Assert.Equal(520, progress.BarWidth);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsProgressStyleAndRingFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ProgressConfig
+        {
+            Id = "progress-1",
+            Style = ProgressStyle.Ring,
+            RingDiameter = 240,
+            RingThickness = 12,
+        });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(ProgressStyle.Ring, progress.Style);
+        Assert.Equal(240, progress.RingDiameter);
+        Assert.Equal(12, progress.RingThickness);
+    }
+
+    [Fact]
+    public void Load_WhenProgressStyleUnknown_FallsBackToBar()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress", "style": "Zigzag" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(ProgressStyle.Bar, progress.Style);
+    }
+
+    [Fact]
+    public void Load_WhenProgressStyleNull_FallsBackToBar()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress", "style": null } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(ProgressStyle.Bar, progress.Style);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsReservedWavyStyle()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ProgressConfig { Id = "progress-1", Style = ProgressStyle.Wavy });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(ProgressStyle.Wavy, progress.Style);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsTimePieceFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new ProgressConfig
+        {
+            Id = "progress-1",
+            ShowElapsedTime = true,
+            ElapsedTimeAnchor = PieceAnchor.Left,
+            ShowRemainingTime = true,
+            RemainingTimeAnchor = PieceAnchor.Right,
+            ShowTotalTime = false,
+            TotalTimeAnchor = PieceAnchor.Bottom,
+            ShowPercent = true,
+            PercentAnchor = PieceAnchor.Center,
+        });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.True(progress.ShowElapsedTime);
+        Assert.Equal(PieceAnchor.Left, progress.ElapsedTimeAnchor);
+        Assert.True(progress.ShowRemainingTime);
+        Assert.Equal(PieceAnchor.Right, progress.RemainingTimeAnchor);
+        Assert.False(progress.ShowTotalTime);
+        Assert.Equal(PieceAnchor.Bottom, progress.TotalTimeAnchor);
+        Assert.True(progress.ShowPercent);
+        Assert.Equal(PieceAnchor.Center, progress.PercentAnchor);
+    }
+
+    [Fact]
+    public void Load_WhenTimePieceFieldsMissing_UsesDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.True(progress.ShowElapsedTime);
+        Assert.Equal(PieceAnchor.Top, progress.ElapsedTimeAnchor);
+        Assert.False(progress.ShowRemainingTime);
+        Assert.Equal(PieceAnchor.Right, progress.RemainingTimeAnchor);
+        Assert.True(progress.ShowTotalTime);
+        Assert.Equal(PieceAnchor.Top, progress.TotalTimeAnchor);
+        Assert.False(progress.ShowPercent);
+        Assert.Equal(PieceAnchor.Right, progress.PercentAnchor);
+    }
+
+    [Fact]
+    public void Load_WhenPieceAnchorUnknown_FallsBackToTop()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress", "elapsedTimeAnchor": "Diagonal" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(PieceAnchor.Top, progress.ElapsedTimeAnchor);
+    }
+
+    [Fact]
+    public void Load_WhenPieceAnchorNull_FallsBackToTop()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress", "totalTimeAnchor": null } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.Equal(PieceAnchor.Top, progress.TotalTimeAnchor);
+    }
+
+    [Fact]
     public void Load_WhenAlignmentNull_FallsBackToCenter()
     {
         File.WriteAllText(_store.Path, """

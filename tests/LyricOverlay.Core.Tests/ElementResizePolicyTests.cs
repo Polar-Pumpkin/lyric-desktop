@@ -101,6 +101,69 @@ public sealed class ElementResizePolicyTests
     }
 
     [Fact]
+    public void ProgressRing_BottomRight_GrowsDiameter_BarWidthUnchanged()
+    {
+        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160, BarWidth = 400 };
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 40, 40, 160);
+
+        Assert.Equal(0, shiftX);
+        Assert.Equal(0, shiftY);
+        Assert.Equal(200, config.RingDiameter);
+        Assert.Equal(400, config.BarWidth);
+    }
+
+    [Fact]
+    public void ProgressRing_LeftCorner_ShiftsXWithDiameterDelta()
+    {
+        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        var (shiftX, _) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomLeft, -60, 0, 160);
+
+        Assert.Equal(60, shiftX, 4);
+        Assert.Equal(100, config.RingDiameter);
+    }
+
+    [Fact]
+    public void ProgressRing_TopCorner_ShiftsYWithDiameterDelta()
+    {
+        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        var (_, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopRight, 40, 40, 160);
+
+        Assert.Equal(-40, shiftY, 4);
+        Assert.Equal(200, config.RingDiameter);
+    }
+
+    [Fact]
+    public void ProgressRing_ClampsDiameterToBounds()
+    {
+        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 1000000, 0, 160);
+
+        Assert.Equal(ElementResizePolicy.MaxRingDiameter, config.RingDiameter);
+
+        ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, -1000000, 0, 160);
+        Assert.Equal(ElementResizePolicy.MinRingDiameter, config.RingDiameter);
+    }
+
+    [Fact]
+    public void ProgressRing_HeightDeltaIgnored_DiameterFollowsWidth()
+    {
+        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 0, 500, 160);
+
+        Assert.Equal(160, config.RingDiameter);
+    }
+
+    [Fact]
+    public void ProgressRing_SwitchBackToBar_WidthChangesBarWidthAgain()
+    {
+        var config = new ProgressConfig { Style = ProgressStyle.Bar, RingDiameter = 160, BarWidth = 400 };
+        ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 0, 60);
+
+        Assert.Equal(500, config.BarWidth);
+        Assert.Equal(160, config.RingDiameter);
+    }
+
+    [Fact]
     public void Lyrics_WidthChangesMaxWidth_HeightResizesViewport()
     {
         var config = new VerticalLyricsConfig { MaxWidth = 1600, FontSize = 28, Height = 560 };

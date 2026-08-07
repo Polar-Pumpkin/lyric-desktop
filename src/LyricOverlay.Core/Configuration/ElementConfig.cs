@@ -113,13 +113,52 @@ public sealed class ProgressConfig : TextElementConfig
     /// <summary>Default width of the optional progress bar, in DIPs.</summary>
     public const double DefaultBarWidth = 400;
 
+    /// <summary>Default ring diameter, in DIPs.</summary>
+    public const double DefaultRingDiameter = 160;
+
+    /// <summary>Default ring thickness, in DIPs.</summary>
+    public const double DefaultRingThickness = 8;
+
     public override ElementType Kind => ElementType.Progress;
+
+    /// <summary>Render style: bar or ring (<see cref="ProgressStyle.Wavy"/> is reserved and renders as bar).</summary>
+    public ProgressStyle Style { get; set; } = ProgressStyle.Bar;
 
     /// <summary>Whether the thin progress bar renders below the time text.</summary>
     public bool ShowProgressBar { get; set; } = true;
 
     /// <summary>Width of the progress bar in DIPs.</summary>
     public double BarWidth { get; set; } = DefaultBarWidth;
+
+    /// <summary>Ring outer diameter in DIPs.</summary>
+    public double RingDiameter { get; set; } = DefaultRingDiameter;
+
+    /// <summary>Ring stroke thickness in DIPs.</summary>
+    public double RingThickness { get; set; } = DefaultRingThickness;
+
+    /// <summary>Whether the elapsed-time piece renders.</summary>
+    public bool ShowElapsedTime { get; set; } = true;
+
+    /// <summary>Anchor of the elapsed-time piece.</summary>
+    public PieceAnchor ElapsedTimeAnchor { get; set; } = PieceAnchor.Top;
+
+    /// <summary>Whether the remaining-time piece renders.</summary>
+    public bool ShowRemainingTime { get; set; }
+
+    /// <summary>Anchor of the remaining-time piece.</summary>
+    public PieceAnchor RemainingTimeAnchor { get; set; } = PieceAnchor.Right;
+
+    /// <summary>Whether the total-duration piece renders.</summary>
+    public bool ShowTotalTime { get; set; } = true;
+
+    /// <summary>Anchor of the total-duration piece.</summary>
+    public PieceAnchor TotalTimeAnchor { get; set; } = PieceAnchor.Top;
+
+    /// <summary>Whether the percent piece renders.</summary>
+    public bool ShowPercent { get; set; }
+
+    /// <summary>Anchor of the percent piece.</summary>
+    public PieceAnchor PercentAnchor { get; set; } = PieceAnchor.Right;
 }
 
 /// <summary>Multi-line lyrics element config: Apple Music style scrolling lyric viewport.</summary>

@@ -48,4 +48,49 @@ public sealed class ProgressTimeTests
     {
         Assert.Equal(expected, ProgressTime.Ratio(position, duration), 6);
     }
+
+    [Theory]
+    [InlineData(30, 60, "-0:30")]
+    [InlineData(42.6, 245.4, "-3:23")]
+    [InlineData(0, 60, "-1:00")]
+    public void FormatRemaining_ShowsMinusSignBeforeRoundedRemainder(double position, double duration, string expected)
+    {
+        Assert.Equal(expected, ProgressTime.FormatRemaining(position, duration));
+    }
+
+    [Fact]
+    public void FormatRemaining_Overrun_ClampsToZero()
+    {
+        Assert.Equal("-0:00", ProgressTime.FormatRemaining(120, 60));
+    }
+
+    [Fact]
+    public void FormatRemaining_UnknownDuration_ShowsPlaceholder()
+    {
+        Assert.Equal("--:--", ProgressTime.FormatRemaining(10, 0));
+        Assert.Equal("--:--", ProgressTime.FormatRemaining(10, -1));
+    }
+
+    [Theory]
+    [InlineData(30, 60, "50%")]
+    [InlineData(87.4, 100, "87%")]
+    [InlineData(87.6, 100, "88%")]
+    [InlineData(0, 60, "0%")]
+    public void FormatPercent_RoundsToWholePercent(double position, double duration, string expected)
+    {
+        Assert.Equal(expected, ProgressTime.FormatPercent(position, duration));
+    }
+
+    [Fact]
+    public void FormatPercent_ClampsTo100()
+    {
+        Assert.Equal("100%", ProgressTime.FormatPercent(120, 60));
+    }
+
+    [Fact]
+    public void FormatPercent_UnknownDuration_ShowsPlaceholder()
+    {
+        Assert.Equal("--%", ProgressTime.FormatPercent(10, 0));
+        Assert.Equal("--%", ProgressTime.FormatPercent(10, -1));
+    }
 }

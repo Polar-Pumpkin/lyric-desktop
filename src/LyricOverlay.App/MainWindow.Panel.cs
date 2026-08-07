@@ -259,8 +259,13 @@ public partial class MainWindow
         }
         else if (config is ProgressConfig progress)
         {
+            ProgressStyleCombo.SelectedIndex = progress.Style == ProgressStyle.Ring ? 1 : 0;
+            ApplyProgressStylePanel(progress.Style);
+            PopulateProgressPiecePanel(progress);
             ShowProgressBarCheck.IsChecked = progress.ShowProgressBar;
             BarWidthSlider.Value = progress.BarWidth;
+            RingDiameterSlider.Value = progress.RingDiameter;
+            RingThicknessSlider.Value = progress.RingThickness;
         }
 
         _loadingPanel = false;
@@ -604,6 +609,125 @@ public partial class MainWindow
             BarWidthValueText.Text = $"{BarWidthSlider.Value:0}";
         });
 
+    private void ProgressStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ProgressStyleCombo.SelectedItem is not ComboBoxItem { Tag: string tag }
+            || !Enum.TryParse<ProgressStyle>(tag, out var style))
+        {
+            return;
+        }
+
+        CommitSelectedConfig<ProgressConfig>(config =>
+        {
+            config.Style = style;
+            ApplyProgressStylePanel(style);
+            PopulateProgressPiecePanel(config);
+        });
+    }
+
+    /// <summary>Shows the bar or ring parameter group, matching the current style.</summary>
+    private void ApplyProgressStylePanel(ProgressStyle style)
+    {
+        var isRing = style == ProgressStyle.Ring;
+        ProgressBarGroup.Visibility = isRing ? Visibility.Collapsed : Visibility.Visible;
+        ProgressRingGroup.Visibility = isRing ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Syncs the four time-piece rows from the config; the center anchor is only
+    /// offered by the ring style, so the anchor combos are repopulated per style.</summary>
+    private void PopulateProgressPiecePanel(ProgressConfig progress)
+    {
+        var includeCenter = progress.Style == ProgressStyle.Ring;
+        ElapsedVisibleCheck.IsChecked = progress.ShowElapsedTime;
+        PopulateAnchorCombo(ElapsedAnchorCombo, progress.ElapsedTimeAnchor, includeCenter);
+        RemainingVisibleCheck.IsChecked = progress.ShowRemainingTime;
+        PopulateAnchorCombo(RemainingAnchorCombo, progress.RemainingTimeAnchor, includeCenter);
+        TotalVisibleCheck.IsChecked = progress.ShowTotalTime;
+        PopulateAnchorCombo(TotalAnchorCombo, progress.TotalTimeAnchor, includeCenter);
+        PercentVisibleCheck.IsChecked = progress.ShowPercent;
+        PopulateAnchorCombo(PercentAnchorCombo, progress.PercentAnchor, includeCenter);
+    }
+
+    private static void PopulateAnchorCombo(ComboBox combo, PieceAnchor anchor, bool includeCenter)
+    {
+        combo.Items.Clear();
+        var display = !includeCenter && anchor == PieceAnchor.Center ? PieceAnchor.Top : anchor;
+        for (var i = 0; i < AnchorValues.Length; i++)
+        {
+            if (!includeCenter && AnchorValues[i] == PieceAnchor.Center)
+            {
+                continue;
+            }
+
+            combo.Items.Add(new ComboBoxItem { Content = AnchorLabels[i], Tag = AnchorValues[i] });
+            if (AnchorValues[i] == display)
+            {
+                combo.SelectedIndex = combo.Items.Count - 1;
+            }
+        }
+    }
+
+    private void RingDiameterSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<ProgressConfig>(config =>
+        {
+            config.RingDiameter = RingDiameterSlider.Value;
+            RingDiameterValueText.Text = $"{RingDiameterSlider.Value:0}";
+        });
+
+    private void RingThicknessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<ProgressConfig>(config =>
+        {
+            config.RingThickness = RingThicknessSlider.Value;
+            RingThicknessValueText.Text = $"{RingThicknessSlider.Value:0}";
+        });
+
+    private void ElapsedVisibleCheck_Checked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(ElapsedVisibleCheck, (config, visible) => config.ShowElapsedTime = visible);
+
+    private void ElapsedVisibleCheck_Unchecked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(ElapsedVisibleCheck, (config, visible) => config.ShowElapsedTime = visible);
+
+    private void RemainingVisibleCheck_Checked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(RemainingVisibleCheck, (config, visible) => config.ShowRemainingTime = visible);
+
+    private void RemainingVisibleCheck_Unchecked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(RemainingVisibleCheck, (config, visible) => config.ShowRemainingTime = visible);
+
+    private void TotalVisibleCheck_Checked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(TotalVisibleCheck, (config, visible) => config.ShowTotalTime = visible);
+
+    private void TotalVisibleCheck_Unchecked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(TotalVisibleCheck, (config, visible) => config.ShowTotalTime = visible);
+
+    private void PercentVisibleCheck_Checked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(PercentVisibleCheck, (config, visible) => config.ShowPercent = visible);
+
+    private void PercentVisibleCheck_Unchecked(object sender, RoutedEventArgs e)
+        => CommitTimePieceVisibility(PercentVisibleCheck, (config, visible) => config.ShowPercent = visible);
+
+    private void ElapsedAnchorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => CommitTimePieceAnchor(ElapsedAnchorCombo, (config, anchor) => config.ElapsedTimeAnchor = anchor);
+
+    private void RemainingAnchorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => CommitTimePieceAnchor(RemainingAnchorCombo, (config, anchor) => config.RemainingTimeAnchor = anchor);
+
+    private void TotalAnchorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => CommitTimePieceAnchor(TotalAnchorCombo, (config, anchor) => config.TotalTimeAnchor = anchor);
+
+    private void PercentAnchorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => CommitTimePieceAnchor(PercentAnchorCombo, (config, anchor) => config.PercentAnchor = anchor);
+
+    private void CommitTimePieceVisibility(CheckBox check, Action<ProgressConfig, bool> set)
+        => CommitSelectedConfig<ProgressConfig>(config => set(config, check.IsChecked == true));
+
+    private void CommitTimePieceAnchor(ComboBox combo, Action<ProgressConfig, PieceAnchor> set)
+    {
+        if (combo.SelectedItem is ComboBoxItem { Tag: PieceAnchor anchor })
+        {
+            CommitSelectedConfig<ProgressConfig>(config => set(config, anchor));
+        }
+    }
+
     private static readonly ElementAlignment[] AlignmentValues =
         { ElementAlignment.Left, ElementAlignment.Center, ElementAlignment.Right };
 
@@ -621,4 +745,9 @@ public partial class MainWindow
         PresetPosition.MiddleLeft, PresetPosition.Center, PresetPosition.MiddleRight,
         PresetPosition.BottomLeft, PresetPosition.BottomCenter, PresetPosition.BottomRight,
     };
+
+    private static readonly PieceAnchor[] AnchorValues =
+        { PieceAnchor.Top, PieceAnchor.Bottom, PieceAnchor.Left, PieceAnchor.Right, PieceAnchor.Center };
+
+    private static readonly string[] AnchorLabels = { "上方", "下方", "左侧", "右侧", "中心" };
 }
