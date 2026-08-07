@@ -57,6 +57,31 @@ public sealed class ElementFactoryTests
     }
 
     [Fact]
+    public void CreateElement_Volume_UsesTypeDefaultsAndAnchor()
+    {
+        var element = ElementFactory.CreateElement(ElementType.Volume, Array.Empty<string>(), 1920, 1080);
+
+        Assert.NotNull(element);
+        var volume = Assert.IsType<VolumeConfig>(element);
+        Assert.Equal("volume-1", volume.Id);
+        Assert.Equal(ElementType.Volume, volume.Kind);
+        Assert.Equal(1920 / 2 - RatioDisplayConfig.DefaultBarWidth / 2, volume.X, 4);
+        Assert.Equal(1080 * 0.82 + 40, volume.Y, 4);
+        Assert.True(volume.ShowIcon);
+        Assert.Equal(PieceAnchor.Left, volume.IconAnchor);
+        Assert.True(volume.ShowPercent);
+        Assert.Equal(PieceAnchor.Top, volume.PercentAnchor);
+    }
+
+    [Fact]
+    public void CreateElement_Volume_AllocatesPastGaps()
+    {
+        var element = ElementFactory.CreateElement(ElementType.Volume, new[] { "volume-1", "volume-3" }, 1920, 1080);
+
+        Assert.Equal("volume-4", element!.Id);
+    }
+
+    [Fact]
     public void CreateElement_AllTypes_ProduceDefaults()
     {
         foreach (var type in ElementTypeRegistry.All)

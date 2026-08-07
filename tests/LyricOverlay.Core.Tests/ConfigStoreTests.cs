@@ -205,7 +205,7 @@ public sealed class ConfigStoreTests : IDisposable
         config.Elements.Add(new ProgressConfig
         {
             Id = "progress-1",
-            Style = ProgressStyle.None,
+            Style = RatioDisplayStyle.None,
             BarWidth = 600,
         });
 
@@ -220,7 +220,7 @@ public sealed class ConfigStoreTests : IDisposable
 
         var progress = Assert.IsType<ProgressConfig>(loaded.Elements[1]);
         Assert.Equal(ElementType.Progress, progress.Kind);
-        Assert.Equal(ProgressStyle.None, progress.Style);
+        Assert.Equal(RatioDisplayStyle.None, progress.Style);
         Assert.Equal(600, progress.BarWidth);
     }
 
@@ -239,6 +239,69 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_LegacyProgressArchive_RoundTripsFieldNamesAndValues()
+    {
+        // Archive written before the ratio-display base class extraction: every progress
+        // field spelled exactly as the legacy serializer wrote it. The shared-base refactor
+        // must keep the JSON contract (field names, values, defaults) byte-compatible.
+        File.WriteAllText(_store.Path, """
+            {
+              "version": 1,
+              "elements": [
+                {
+                  "id": "progress-1",
+                  "type": "Progress",
+                  "style": "Ring",
+                  "showProgressBar": true,
+                  "barWidth": 600,
+                  "ringDiameter": 240,
+                  "ringThickness": 12,
+                  "textSpacing": 16,
+                  "showElapsedTime": true,
+                  "elapsedTimeAnchor": "Left",
+                  "showRemainingTime": true,
+                  "remainingTimeAnchor": "Right",
+                  "showTotalTime": false,
+                  "totalTimeAnchor": "Bottom",
+                  "showPercent": true,
+                  "percentAnchor": "Center"
+                }
+              ]
+            }
+            """);
+
+        var loaded = _store.Load();
+        _store.Save(loaded);
+        var reloaded = _store.Load();
+
+        var progress = Assert.IsType<ProgressConfig>(Assert.Single(reloaded.Elements));
+        Assert.Equal(RatioDisplayStyle.Ring, progress.Style);
+        Assert.True(progress.ShowProgressBar);
+        Assert.Equal(600, progress.BarWidth);
+        Assert.Equal(240, progress.RingDiameter);
+        Assert.Equal(12, progress.RingThickness);
+        Assert.Equal(16, progress.TextSpacing);
+        Assert.True(progress.ShowElapsedTime);
+        Assert.Equal(PieceAnchor.Left, progress.ElapsedTimeAnchor);
+        Assert.True(progress.ShowRemainingTime);
+        Assert.Equal(PieceAnchor.Right, progress.RemainingTimeAnchor);
+        Assert.False(progress.ShowTotalTime);
+        Assert.Equal(PieceAnchor.Bottom, progress.TotalTimeAnchor);
+        Assert.True(progress.ShowPercent);
+        Assert.Equal(PieceAnchor.Center, progress.PercentAnchor);
+
+        var json = File.ReadAllText(_store.Path);
+        Assert.Contains("\"style\": \"Ring\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"showProgressBar\": true", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"barWidth\": 600", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"ringDiameter\": 240", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"ringThickness\": 12", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"textSpacing\": 16", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"elapsedTimeAnchor\": \"Left\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("iconAnchor", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Load_WhenProgressFieldsMissing_UsesDefaults()
     {
         File.WriteAllText(_store.Path, """
@@ -254,7 +317,7 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
-    public void Load_WhenProgressStyleMissing_UsesBarWithStyleDefaults()
+    public void Load_WhenRatioDisplayStyleMissing_UsesBarWithStyleDefaults()
     {
         File.WriteAllText(_store.Path, """
             { "elements": [ { "id": "el-1", "type": "Progress", "barWidth": 520 } ] }
@@ -263,7 +326,7 @@ public sealed class ConfigStoreTests : IDisposable
         var element = Assert.Single(_store.Load().Elements);
 
         var progress = Assert.IsType<ProgressConfig>(element);
-        Assert.Equal(ProgressStyle.Bar, progress.Style);
+        Assert.Equal(RatioDisplayStyle.Bar, progress.Style);
         Assert.Equal(ProgressConfig.DefaultRingDiameter, progress.RingDiameter);
         Assert.Equal(ProgressConfig.DefaultRingThickness, progress.RingThickness);
         Assert.True(progress.ShowProgressBar);
@@ -280,7 +343,7 @@ public sealed class ConfigStoreTests : IDisposable
         var element = Assert.Single(_store.Load().Elements);
 
         var progress = Assert.IsType<ProgressConfig>(element);
-        Assert.Equal(ProgressStyle.None, progress.Style);
+        Assert.Equal(RatioDisplayStyle.None, progress.Style);
         Assert.True(progress.ShowProgressBar);
         Assert.Equal(520, progress.BarWidth);
     }
@@ -295,7 +358,7 @@ public sealed class ConfigStoreTests : IDisposable
         var element = Assert.Single(_store.Load().Elements);
 
         var progress = Assert.IsType<ProgressConfig>(element);
-        Assert.Equal(ProgressStyle.Ring, progress.Style);
+        Assert.Equal(RatioDisplayStyle.Ring, progress.Style);
     }
 
     [Fact]
@@ -312,13 +375,13 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
-    public void SaveThenLoad_RoundTripsProgressStyleAndRingFields()
+    public void SaveThenLoad_RoundTripsRatioDisplayStyleAndRingFields()
     {
         var config = AppConfig.CreateDefault();
         config.Elements.Add(new ProgressConfig
         {
             Id = "progress-1",
-            Style = ProgressStyle.Ring,
+            Style = RatioDisplayStyle.Ring,
             RingDiameter = 240,
             RingThickness = 12,
         });
@@ -327,13 +390,13 @@ public sealed class ConfigStoreTests : IDisposable
         var element = Assert.Single(_store.Load().Elements);
 
         var progress = Assert.IsType<ProgressConfig>(element);
-        Assert.Equal(ProgressStyle.Ring, progress.Style);
+        Assert.Equal(RatioDisplayStyle.Ring, progress.Style);
         Assert.Equal(240, progress.RingDiameter);
         Assert.Equal(12, progress.RingThickness);
     }
 
     [Fact]
-    public void Load_WhenProgressStyleUnknown_FallsBackToBar()
+    public void Load_WhenRatioDisplayStyleUnknown_FallsBackToBar()
     {
         File.WriteAllText(_store.Path, """
             { "elements": [ { "id": "el-1", "type": "Progress", "style": "Zigzag" } ] }
@@ -342,11 +405,11 @@ public sealed class ConfigStoreTests : IDisposable
         var element = Assert.Single(_store.Load().Elements);
 
         var progress = Assert.IsType<ProgressConfig>(element);
-        Assert.Equal(ProgressStyle.Bar, progress.Style);
+        Assert.Equal(RatioDisplayStyle.Bar, progress.Style);
     }
 
     [Fact]
-    public void Load_WhenProgressStyleNull_FallsBackToBar()
+    public void Load_WhenRatioDisplayStyleNull_FallsBackToBar()
     {
         File.WriteAllText(_store.Path, """
             { "elements": [ { "id": "el-1", "type": "Progress", "style": null } ] }
@@ -355,20 +418,20 @@ public sealed class ConfigStoreTests : IDisposable
         var element = Assert.Single(_store.Load().Elements);
 
         var progress = Assert.IsType<ProgressConfig>(element);
-        Assert.Equal(ProgressStyle.Bar, progress.Style);
+        Assert.Equal(RatioDisplayStyle.Bar, progress.Style);
     }
 
     [Fact]
     public void SaveThenLoad_RoundTripsReservedWavyStyle()
     {
         var config = AppConfig.CreateDefault();
-        config.Elements.Add(new ProgressConfig { Id = "progress-1", Style = ProgressStyle.Wavy });
+        config.Elements.Add(new ProgressConfig { Id = "progress-1", Style = RatioDisplayStyle.Wavy });
 
         _store.Save(config);
         var element = Assert.Single(_store.Load().Elements);
 
         var progress = Assert.IsType<ProgressConfig>(element);
-        Assert.Equal(ProgressStyle.Wavy, progress.Style);
+        Assert.Equal(RatioDisplayStyle.Wavy, progress.Style);
     }
 
     [Fact]
@@ -459,6 +522,88 @@ public sealed class ConfigStoreTests : IDisposable
 
         var title = Assert.IsType<TitleArtistConfig>(element);
         Assert.Equal(ElementAlignment.Center, title.Alignment);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsVolumeElementFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new VolumeConfig
+        {
+            Id = "volume-1",
+            Style = RatioDisplayStyle.Ring,
+            BarWidth = 500,
+            RingDiameter = 200,
+            RingThickness = 12,
+            TextSpacing = 10,
+            ShowIcon = false,
+            IconAnchor = PieceAnchor.Right,
+            ShowPercent = true,
+            PercentAnchor = PieceAnchor.Center,
+        });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        var volume = Assert.IsType<VolumeConfig>(element);
+        Assert.Equal(ElementType.Volume, volume.Kind);
+        Assert.Equal(RatioDisplayStyle.Ring, volume.Style);
+        Assert.Equal(500, volume.BarWidth);
+        Assert.Equal(200, volume.RingDiameter);
+        Assert.Equal(12, volume.RingThickness);
+        Assert.Equal(10, volume.TextSpacing);
+        Assert.False(volume.ShowIcon);
+        Assert.Equal(PieceAnchor.Right, volume.IconAnchor);
+        Assert.True(volume.ShowPercent);
+        Assert.Equal(PieceAnchor.Center, volume.PercentAnchor);
+    }
+
+    [Fact]
+    public void Save_WritesOnlyVolumeFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new VolumeConfig { Id = "volume-1", ShowIcon = false });
+
+        _store.Save(config);
+        var json = File.ReadAllText(_store.Path);
+
+        Assert.Contains("\"type\": \"Volume\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"showIcon\": false", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"iconAnchor\": \"Left\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("showElapsedTime", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("showProgressBar", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Load_WhenVolumeStyleUnknown_FallsBackToBar()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Volume", "style": "Zigzag" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var volume = Assert.IsType<VolumeConfig>(element);
+        Assert.Equal(RatioDisplayStyle.Bar, volume.Style);
+    }
+
+    [Fact]
+    public void Load_WhenVolumeFieldsMissing_UsesDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Volume" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var volume = Assert.IsType<VolumeConfig>(element);
+        Assert.Equal(RatioDisplayStyle.Bar, volume.Style);
+        Assert.True(volume.ShowIcon);
+        Assert.Equal(PieceAnchor.Left, volume.IconAnchor);
+        Assert.True(volume.ShowPercent);
+        Assert.Equal(PieceAnchor.Top, volume.PercentAnchor);
+        Assert.Equal(RatioDisplayConfig.DefaultBarWidth, volume.BarWidth);
+        Assert.Equal(RatioDisplayConfig.DefaultRingDiameter, volume.RingDiameter);
     }
 
     [Fact]

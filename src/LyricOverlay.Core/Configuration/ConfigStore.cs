@@ -53,10 +53,10 @@ public sealed class ConfigStore
             }
 
             if (element is ProgressConfig progress
-                && progress.Style == ProgressStyle.Bar
+                && progress.Style == RatioDisplayStyle.Bar
                 && !progress.ShowProgressBar)
             {
-                progress.Style = ProgressStyle.None;
+                progress.Style = RatioDisplayStyle.None;
                 progress.ShowProgressBar = true;
             }
         }

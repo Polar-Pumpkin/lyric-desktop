@@ -7,6 +7,7 @@ using LyricOverlay.Core.Infrastructure;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Startup;
+using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.YesPlayMusic;
 using Application = System.Windows.Application;
 namespace LyricOverlay.App;
@@ -73,7 +74,8 @@ public partial class App : Application
             SystemClock.Instance,
             new CoverImageCache(http),
             autoStartManager,
-            AutoStartValueName);
+            AutoStartValueName,
+            new CoreAudioVolumeProvider());
         _window.BalloonRequested += (_, message) =>
             _trayIcon?.ShowBalloonTip(3000, "LyricOverlay", message, ToolTipIcon.Info);
 

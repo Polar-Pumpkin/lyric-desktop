@@ -11,6 +11,7 @@ using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Startup;
+using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.YesPlayMusic;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using CheckBox = System.Windows.Controls.CheckBox;
@@ -44,6 +45,8 @@ public partial class MainWindow : Window
     private readonly List<KaraokeLineVisual> _karaokeVisuals = new();
     private readonly List<CoverVisual> _coverVisuals = new();
     private readonly List<ProgressVisual> _progressVisuals = new();
+    private readonly List<VolumeVisual> _volumeVisuals = new();
+    private readonly VolumeMonitor _volumeMonitor;
     private readonly List<string> _fontChoices = new()
     {
         "Microsoft YaHei UI",
@@ -80,7 +83,8 @@ public partial class MainWindow : Window
         IClock clock,
         CoverImageCache coverCache,
         AutoStartManager autoStartManager,
-        string autoStartValueName)
+        string autoStartValueName,
+        IVolumeProvider volumeProvider)
     {
         InitializeComponent();
         _config = config;
@@ -89,6 +93,7 @@ public partial class MainWindow : Window
         _coverCache = coverCache;
         _autoStartManager = autoStartManager;
         _autoStartValueName = autoStartValueName;
+        _volumeMonitor = new VolumeMonitor(volumeProvider, clock);
 
         _orchestrator = new PollOrchestrator(
             client, tracker, lyricsResolver, clock, PlayerApiScales.DurationToSecondsScale);
@@ -264,6 +269,10 @@ public partial class MainWindow : Window
         {
             _progressVisuals.Add(progress);
         }
+        else if (visual is VolumeVisual volume)
+        {
+            _volumeVisuals.Add(volume);
+        }
 
         OverlayCanvas.Children.Add(visual.Root);
         visual.ApplyConfig();
@@ -291,6 +300,10 @@ public partial class MainWindow : Window
         {
             _progressVisuals.Remove(progress);
         }
+        else if (visual is VolumeVisual volume)
+        {
+            _volumeVisuals.Remove(volume);
+        }
 
         OverlayCanvas.Children.Remove(visual.Root);
     }
@@ -302,11 +315,17 @@ public partial class MainWindow : Window
         KaraokeLineConfig karaoke => new KaraokeLineVisual(karaoke, OverlayCanvas, SaveConfig),
         CoverConfig cover => new CoverVisual(cover, OverlayCanvas, SaveConfig, _coverCache),
         ProgressConfig progress => new ProgressVisual(progress, OverlayCanvas, SaveConfig),
+        VolumeConfig volume => new VolumeVisual(volume, OverlayCanvas, SaveConfig, _volumeMonitor),
         _ => null,
     };
 
     private void OnFrameRendering(object? sender, EventArgs e)
     {
+        foreach (var visual in _volumeVisuals)
+        {
+            visual.UpdateFrame();
+        }
+
         var poll = _orchestrator.CurrentPoll;
         if (poll?.TrackId is null)
         {

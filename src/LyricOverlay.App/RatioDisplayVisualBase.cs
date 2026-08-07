@@ -1,0 +1,343 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using LyricOverlay.Core.Configuration;
+
+namespace LyricOverlay.App;
+
+/// <summary>
+/// Shared rendering shell for ratio display elements (progress, volume): the bar and ring
+/// content grids with per-anchor text rows, the same-hue gradient fills, the 18% semi-
+/// transparent same-color track and the 12 o'clock clockwise ring arc. Row text comes from
+/// the pure <see cref="RatioDisplayLayout"/> planners; subclasses only draw.
+/// </summary>
+public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
+    where TConfig : RatioDisplayConfig
+{
+    protected const double BarHeight = 4;
+    protected const double TrackAlpha = 0.18;
+    protected const double FillStartAlpha = 0.45;
+
+    /// <summary>Icon glyphs come from Segoe MDL2 Assets; only rows carrying the glyph use this font.</summary>
+    protected static readonly FontFamily IconFontFamily = new("Segoe MDL2 Assets");
+
+    protected readonly Grid BarContent;
+    protected readonly TextBlock BarTopText;
+    protected readonly TextBlock BarLeftText;
+    protected readonly TextBlock BarRightText;
+    protected readonly TextBlock BarBottomText;
+    protected readonly Border BarTrack;
+    protected readonly Border BarFill;
+
+    protected readonly Grid RingContent;
+    protected readonly TextBlock RingTopText;
+    protected readonly TextBlock RingLeftText;
+    protected readonly TextBlock RingRightText;
+    protected readonly TextBlock RingBottomText;
+    protected readonly Grid RingBox;
+    protected readonly TextBlock RingCenterText;
+    protected readonly Path RingTrack;
+    protected readonly Path RingFill;
+
+    protected RatioDisplayVisualBase(TConfig config, Canvas canvas, Action onLayoutChanged)
+        : base(config, canvas, onLayoutChanged)
+    {
+        BarContent = BuildBarContent(
+            out var barTop, out var barLeft, out var barRight, out var barBottom, out var barTrack, out var barFill);
+        BarTopText = barTop;
+        BarLeftText = barLeft;
+        BarRightText = barRight;
+        BarBottomText = barBottom;
+        BarTrack = barTrack;
+        BarFill = barFill;
+
+        RingContent = BuildRingContent(
+            out var ringTop, out var ringLeft, out var ringRight, out var ringBottom,
+            out var ringBox, out var ringCenter, out var ringTrack, out var ringFill);
+        RingTopText = ringTop;
+        RingLeftText = ringLeft;
+        RingRightText = ringRight;
+        RingBottomText = ringBottom;
+        RingBox = ringBox;
+        RingCenterText = ringCenter;
+        RingTrack = ringTrack;
+        RingFill = ringFill;
+
+        var host = new Grid();
+        host.Children.Add(BarContent);
+        host.Children.Add(RingContent);
+        AttachContent(host);
+    }
+
+    /// <summary>
+    /// Applies every shared ratio display property: row fonts/colors, per-anchor spacing,
+    /// bar geometry and fill gradients, ring geometry, and the style-driven content switch.
+    /// </summary>
+    protected void ApplyRatioDisplayConfig()
+    {
+        var config = Config;
+        var family = BuildFontFamily(config);
+        var color = ((SolidColorBrush)ParseColor(config.FontColor)).Color;
+
+        foreach (var text in AllRowTextBlocks())
+        {
+            text.FontFamily = family;
+            text.FontWeight = BuildFontWeight(config);
+            text.FontStyle = BuildFontStyle(config);
+            text.FontSize = config.FontSize;
+            text.Foreground = ParseColor(config.FontColor);
+        }
+
+        var spacing = config.TextSpacing;
+        BarTopText.Margin = new Thickness(0, 0, 0, spacing);
+        BarBottomText.Margin = new Thickness(0, spacing, 0, 0);
+        BarLeftText.Margin = new Thickness(0, 0, spacing, 0);
+        BarRightText.Margin = new Thickness(spacing, 0, 0, 0);
+        RingTopText.Margin = new Thickness(0, 0, 0, spacing);
+        RingBottomText.Margin = new Thickness(0, spacing, 0, 0);
+        RingLeftText.Margin = new Thickness(0, 0, spacing, 0);
+        RingRightText.Margin = new Thickness(spacing, 0, 0, 0);
+
+        var width = Math.Max(config.BarWidth, ElementResizePolicy.MinBarWidth);
+        BarTrack.Width = width;
+        BarTrack.Background = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
+        BarFill.Background = BuildGradient(color);
+
+        var diameter = config.RingDiameter;
+        var thickness = config.RingThickness;
+        RingBox.Width = diameter;
+        RingBox.Height = diameter;
+        RingCenterText.MaxWidth = Math.Max(0, diameter - 2 * thickness - 12);
+        RingTrack.Width = diameter;
+        RingTrack.Height = diameter;
+        RingFill.Width = diameter;
+        RingFill.Height = diameter;
+        RingTrack.StrokeThickness = thickness;
+        RingFill.StrokeThickness = thickness;
+        RingTrack.Stroke = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
+        RingFill.Stroke = BuildRingGradient(color, diameter);
+        RingTrack.Data = BuildRingArc(1, diameter, thickness);
+
+        var isRing = config.Style == RatioDisplayStyle.Ring;
+        BarContent.Visibility = isRing ? Visibility.Collapsed : Visibility.Visible;
+        RingContent.Visibility = isRing ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Refreshes the bar fill width for the current ratio; only meaningful when the track is visible.</summary>
+    protected void UpdateBarFillWidth(double ratio)
+    {
+        if (BarTrack.Visibility == Visibility.Visible)
+        {
+            BarFill.Width = ratio * BarTrack.Width;
+        }
+    }
+
+    /// <summary>
+    /// Sets a volume row's content: the row string comes from the planner, and the icon glyph
+    /// inside it renders with the Segoe MDL2 Assets font while the rest keeps the element font.
+    /// </summary>
+    protected void SetVolumeRow(TextBlock block, string? text, string iconGlyph)
+    {
+        block.Inlines.Clear();
+        if (text is null)
+        {
+            block.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var iconIndex = text.IndexOf(iconGlyph, StringComparison.Ordinal);
+        if (iconIndex > 0)
+        {
+            block.Inlines.Add(new Run(text[..iconIndex]));
+        }
+
+        if (iconIndex >= 0)
+        {
+            block.Inlines.Add(new Run(iconGlyph) { FontFamily = IconFontFamily });
+        }
+
+        var afterIcon = iconIndex + iconGlyph.Length;
+        if (afterIcon < text.Length)
+        {
+            block.Inlines.Add(new Run(text[afterIcon..]));
+        }
+
+        block.Visibility = Visibility.Visible;
+    }
+
+    private IEnumerable<TextBlock> AllRowTextBlocks()
+    {
+        yield return BarTopText;
+        yield return BarLeftText;
+        yield return BarRightText;
+        yield return BarBottomText;
+        yield return RingTopText;
+        yield return RingLeftText;
+        yield return RingRightText;
+        yield return RingBottomText;
+        yield return RingCenterText;
+    }
+
+    /// <summary>Bar-style content: top row, bar with left/right rows flush at its ends, bottom row.</summary>
+    private static Grid BuildBarContent(
+        out TextBlock topText, out TextBlock leftText, out TextBlock rightText, out TextBlock bottomText,
+        out Border track, out Border fill)
+    {
+        topText = NewText(HorizontalAlignment.Center);
+        leftText = NewText(HorizontalAlignment.Left, VerticalAlignment.Center);
+        rightText = NewText(HorizontalAlignment.Right, VerticalAlignment.Center);
+        bottomText = NewText(HorizontalAlignment.Center);
+        fill = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            CornerRadius = new CornerRadius(BarHeight / 2),
+        };
+        track = new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            Height = BarHeight,
+            CornerRadius = new CornerRadius(BarHeight / 2),
+            Child = fill,
+        };
+        return BuildRowFrame(topText, BuildMiddleBand(leftText, track, rightText), bottomText);
+    }
+
+    /// <summary>Ring-style content: top row, ring with left/right rows, center overlay, bottom row.</summary>
+    private static Grid BuildRingContent(
+        out TextBlock topText, out TextBlock leftText, out TextBlock rightText, out TextBlock bottomText,
+        out Grid box, out TextBlock centerText, out Path track, out Path fill)
+    {
+        topText = NewText(HorizontalAlignment.Center);
+        leftText = NewText(HorizontalAlignment.Left, VerticalAlignment.Center);
+        rightText = NewText(HorizontalAlignment.Right, VerticalAlignment.Center);
+        bottomText = NewText(HorizontalAlignment.Center);
+        centerText = NewText(HorizontalAlignment.Center, VerticalAlignment.Center);
+        track = NewRingPath();
+        fill = NewRingPath();
+        box = new Grid();
+        box.Children.Add(track);
+        box.Children.Add(fill);
+        box.Children.Add(centerText);
+        return BuildRowFrame(topText, BuildMiddleBand(leftText, box, rightText), bottomText);
+    }
+
+    /// <summary>Vertical frame shared by both styles: centered top row, middle band, centered bottom row.</summary>
+    private static Grid BuildRowFrame(UIElement top, UIElement middle, UIElement bottom)
+    {
+        var content = new Grid();
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        content.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(top, 0);
+        Grid.SetRow(middle, 1);
+        Grid.SetRow(bottom, 2);
+        content.Children.Add(top);
+        content.Children.Add(middle);
+        content.Children.Add(bottom);
+        return content;
+    }
+
+    /// <summary>Middle band shared by both styles: flush left/right pieces around a centered star column.</summary>
+    private static Grid BuildMiddleBand(UIElement left, UIElement middle, UIElement right)
+    {
+        var band = new Grid();
+        band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(left, 0);
+        Grid.SetColumn(middle, 1);
+        Grid.SetColumn(right, 2);
+        band.Children.Add(left);
+        band.Children.Add(middle);
+        band.Children.Add(right);
+        return band;
+    }
+
+    protected static TextBlock NewText(HorizontalAlignment horizontal, VerticalAlignment? vertical = null) => new()
+    {
+        HorizontalAlignment = horizontal,
+        VerticalAlignment = vertical ?? VerticalAlignment.Top,
+        TextTrimming = TextTrimming.CharacterEllipsis,
+    };
+
+    /// <summary>
+    /// Ring stroke path. Its Width/Height are pinned to the ring diameter in
+    /// <see cref="ApplyRatioDisplayConfig"/> so the layout slot always equals the ring box: a
+    /// path with no explicit size is sized to its geometry's bounds, so a partial arc would be
+    /// centered with a shifted origin and drift away from the track as its bounds shrink.
+    /// </summary>
+    private static Path NewRingPath() => new()
+    {
+        StrokeStartLineCap = PenLineCap.Round,
+        StrokeEndLineCap = PenLineCap.Round,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    protected static void SetRow(TextBlock block, string? text)
+    {
+        block.Text = text ?? "";
+        block.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>Same-hue horizontal gradient over the bar fill's own bounds, matching the legacy bar look.</summary>
+    private static LinearGradientBrush BuildGradient(Color color) => new(
+        BuildGradientStops(color),
+        new Point(0, 0),
+        new Point(1, 0));
+
+    /// <summary>
+    /// Same-hue horizontal gradient mapped absolutely across the ring box, so the arc's hue
+    /// stays stable while the fill grows instead of rescaling with the arc's bounds.
+    /// </summary>
+    private static LinearGradientBrush BuildRingGradient(Color color, double diameter) => new(
+        BuildGradientStops(color),
+        new Point(0, 0),
+        new Point(diameter, 0))
+    {
+        MappingMode = BrushMappingMode.Absolute,
+    };
+
+    private static GradientStopCollection BuildGradientStops(Color color) => new()
+    {
+        new GradientStop(Color.FromArgb((byte)(FillStartAlpha * 255), color.R, color.G, color.B), 0),
+        new GradientStop(color, 1),
+    };
+
+    /// <summary>
+    /// Arc geometry from 12 o'clock filling clockwise by the ratio; null when nothing is
+    /// filled. The stroke centerline sits on radius <c>(diameter - thickness) / 2</c> so
+    /// the ring fits inside the diameter square.
+    /// </summary>
+    protected static Geometry? BuildRingArc(double ratio, double diameter, double thickness)
+    {
+        if (ratio <= 0)
+        {
+            return null;
+        }
+
+        var radius = Math.Max(1, (diameter - thickness) / 2);
+        var center = new Point(diameter / 2, diameter / 2);
+        var start = new Point(center.X, center.Y - radius);
+        var figure = new PathFigure { StartPoint = start, IsClosed = false, IsFilled = false };
+        if (ratio >= 1)
+        {
+            var bottom = new Point(center.X, center.Y + radius);
+            figure.Segments.Add(new ArcSegment(bottom, new Size(radius, radius), 0, false, SweepDirection.Clockwise, true));
+            figure.Segments.Add(new ArcSegment(start, new Size(radius, radius), 0, false, SweepDirection.Clockwise, true));
+        }
+        else
+        {
+            var angle = ratio * 2 * Math.PI;
+            var end = new Point(center.X + radius * Math.Sin(angle), center.Y - radius * Math.Cos(angle));
+            figure.Segments.Add(new ArcSegment(end, new Size(radius, radius), 0, ratio > 0.5, SweepDirection.Clockwise, true));
+        }
+
+        var geometry = new PathGeometry();
+        geometry.Figures.Add(figure);
+        return geometry;
+    }
+}

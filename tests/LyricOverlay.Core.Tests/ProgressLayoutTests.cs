@@ -93,7 +93,7 @@ public sealed class ProgressLayoutTests
     {
         var config = new ProgressConfig
         {
-            Style = ProgressStyle.None,
+            Style = RatioDisplayStyle.None,
             ShowProgressBar = true,
             TotalTimeAnchor = PieceAnchor.Right,
             ShowRemainingTime = true,
@@ -142,7 +142,7 @@ public sealed class ProgressLayoutTests
     {
         var config = new ProgressConfig
         {
-            Style = ProgressStyle.Ring,
+            Style = RatioDisplayStyle.Ring,
             ShowPercent = true,
             PercentAnchor = PieceAnchor.Center,
         };
@@ -171,7 +171,7 @@ public sealed class ProgressLayoutTests
     {
         var config = new ProgressConfig
         {
-            Style = ProgressStyle.Ring,
+            Style = RatioDisplayStyle.Ring,
             ShowProgressBar = false,
         };
         var plan = ProgressLayout.Plan(config, 222, 245);
@@ -185,7 +185,7 @@ public sealed class ProgressLayoutTests
     {
         var config = new ProgressConfig
         {
-            Style = ProgressStyle.Wavy,
+            Style = RatioDisplayStyle.Wavy,
             ShowPercent = true,
             PercentAnchor = PieceAnchor.Center,
         };

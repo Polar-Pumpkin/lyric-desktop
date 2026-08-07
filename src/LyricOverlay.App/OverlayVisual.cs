@@ -179,7 +179,7 @@ public abstract class OverlayVisual
         config.FontStyle == "Italic" ? FontStyles.Italic : FontStyles.Normal;
 
     /// <summary>Refreshes whether the element is shown, based on host state and own content.</summary>
-    public void RefreshVisibility(bool ypmAvailable, bool hasTrack)
+    public virtual void RefreshVisibility(bool ypmAvailable, bool hasTrack)
         => Root.Visibility = ypmAvailable && hasTrack && Config.Visible && HasContent
             ? Visibility.Visible
             : Visibility.Collapsed;

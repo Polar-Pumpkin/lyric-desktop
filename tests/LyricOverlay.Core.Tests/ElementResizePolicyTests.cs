@@ -103,7 +103,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void ProgressRing_BottomRight_GrowsDiameter_BarWidthUnchanged()
     {
-        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160, BarWidth = 400 };
+        var config = new ProgressConfig { Style = RatioDisplayStyle.Ring, RingDiameter = 160, BarWidth = 400 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 40, 40, 160);
 
         Assert.Equal(0, shiftX);
@@ -115,7 +115,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void ProgressRing_LeftCorner_ShiftsXWithDiameterDelta()
     {
-        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        var config = new ProgressConfig { Style = RatioDisplayStyle.Ring, RingDiameter = 160 };
         var (shiftX, _) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomLeft, -60, 0, 160);
 
         Assert.Equal(60, shiftX, 4);
@@ -125,7 +125,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void ProgressRing_TopCorner_ShiftsYWithDiameterDelta()
     {
-        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        var config = new ProgressConfig { Style = RatioDisplayStyle.Ring, RingDiameter = 160 };
         var (_, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopRight, 40, 40, 160);
 
         Assert.Equal(-40, shiftY, 4);
@@ -135,7 +135,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void ProgressRing_ClampsDiameterToBounds()
     {
-        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        var config = new ProgressConfig { Style = RatioDisplayStyle.Ring, RingDiameter = 160 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 1000000, 0, 160);
 
         Assert.Equal(ElementResizePolicy.MaxRingDiameter, config.RingDiameter);
@@ -147,7 +147,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void ProgressRing_HeightDeltaIgnored_DiameterFollowsWidth()
     {
-        var config = new ProgressConfig { Style = ProgressStyle.Ring, RingDiameter = 160 };
+        var config = new ProgressConfig { Style = RatioDisplayStyle.Ring, RingDiameter = 160 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 0, 500, 160);
 
         Assert.Equal(160, config.RingDiameter);
@@ -156,7 +156,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void ProgressRing_SwitchBackToBar_WidthChangesBarWidthAgain()
     {
-        var config = new ProgressConfig { Style = ProgressStyle.Bar, RingDiameter = 160, BarWidth = 400 };
+        var config = new ProgressConfig { Style = RatioDisplayStyle.Bar, RingDiameter = 160, BarWidth = 400 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 0, 60);
 
         Assert.Equal(500, config.BarWidth);
@@ -166,12 +166,77 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void ProgressNone_Resize_DoesNothing()
     {
-        var config = new ProgressConfig { Style = ProgressStyle.None, BarWidth = 400, RingDiameter = 160 };
+        var config = new ProgressConfig { Style = RatioDisplayStyle.None, BarWidth = 400, RingDiameter = 160 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 50, 60);
 
         Assert.Equal(0, shiftX);
         Assert.Equal(0, shiftY);
         Assert.Equal(400, config.BarWidth);
+        Assert.Equal(160, config.RingDiameter);
+    }
+
+    [Fact]
+    public void VolumeBar_WidthChangesBarWidth_HeightIgnored()
+    {
+        var config = new VolumeConfig { BarWidth = 400 };
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 500, 60);
+
+        Assert.Equal(0, shiftX);
+        Assert.Equal(0, shiftY);
+        Assert.Equal(500, config.BarWidth);
+    }
+
+    [Fact]
+    public void VolumeBar_LeftCorner_ShiftsX()
+    {
+        var config = new VolumeConfig { BarWidth = 400 };
+        var (shiftX, _) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomLeft, -100, 0, 60);
+
+        Assert.Equal(100, shiftX, 4);
+        Assert.Equal(300, config.BarWidth);
+    }
+
+    [Fact]
+    public void VolumeRing_BottomRight_GrowsDiameter_BarWidthUnchanged()
+    {
+        var config = new VolumeConfig { Style = RatioDisplayStyle.Ring, RingDiameter = 160, BarWidth = 400 };
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 40, 40, 160);
+
+        Assert.Equal(0, shiftX);
+        Assert.Equal(0, shiftY);
+        Assert.Equal(200, config.RingDiameter);
+        Assert.Equal(400, config.BarWidth);
+    }
+
+    [Fact]
+    public void VolumeRing_TopCorner_ShiftsYWithDiameterDelta()
+    {
+        var config = new VolumeConfig { Style = RatioDisplayStyle.Ring, RingDiameter = 160 };
+        var (_, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopRight, 40, 40, 160);
+
+        Assert.Equal(-40, shiftY, 4);
+        Assert.Equal(200, config.RingDiameter);
+    }
+
+    [Fact]
+    public void VolumeNone_Resize_DoesNothing()
+    {
+        var config = new VolumeConfig { Style = RatioDisplayStyle.None, BarWidth = 400, RingDiameter = 160 };
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 50, 60);
+
+        Assert.Equal(0, shiftX);
+        Assert.Equal(0, shiftY);
+        Assert.Equal(400, config.BarWidth);
+        Assert.Equal(160, config.RingDiameter);
+    }
+
+    [Fact]
+    public void VolumeRing_SwitchBackToBar_WidthChangesBarWidthAgain()
+    {
+        var config = new VolumeConfig { Style = RatioDisplayStyle.Bar, RingDiameter = 160, BarWidth = 400 };
+        ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 0, 60);
+
+        Assert.Equal(500, config.BarWidth);
         Assert.Equal(160, config.RingDiameter);
     }
 

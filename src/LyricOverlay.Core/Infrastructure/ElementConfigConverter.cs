@@ -71,6 +71,7 @@ public sealed class ElementConfigConverter : JsonConverter<ElementConfig>
         "progress" => typeof(ProgressConfig),
         "verticallyrics" => typeof(VerticalLyricsConfig),
         "karaokeline" => typeof(KaraokeLineConfig),
+        "volume" => typeof(VolumeConfig),
         _ => typeof(ElementConfig),
     };
 
@@ -95,6 +96,7 @@ public sealed class ElementConfigConverter : JsonConverter<ElementConfig>
         ElementType.Progress => "Progress",
         ElementType.VerticalLyrics => "VerticalLyrics",
         ElementType.KaraokeLine => "KaraokeLine",
+        ElementType.Volume => "Volume",
         _ => "Unknown",
     };
 }

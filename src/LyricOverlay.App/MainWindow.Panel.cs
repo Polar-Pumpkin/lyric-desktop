@@ -201,6 +201,7 @@ public partial class MainWindow
         var isCover = config is CoverConfig;
         var isProgress = config is ProgressConfig;
         var isTitleArtist = config is TitleArtistConfig;
+        var isVolume = config is VolumeConfig;
         SelectedElementLabel.Text = visual.DisplayName;
         AlignmentPanelSection.Visibility = isLyrics || isKaraoke || isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
         LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
@@ -209,6 +210,7 @@ public partial class MainWindow
         CoverPanelSection.Visibility = isCover ? Visibility.Visible : Visibility.Collapsed;
         ProgressPanelSection.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
         TitlePanelSection.Visibility = isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
+        VolumePanelSection.Visibility = isVolume ? Visibility.Visible : Visibility.Collapsed;
 
         OpacitySlider.Value = config.Opacity;
         VisibleCheck.IsChecked = config.Visible;
@@ -262,8 +264,8 @@ public partial class MainWindow
         {
             ProgressStyleCombo.SelectedIndex = progress.Style switch
             {
-                ProgressStyle.Ring => 1,
-                ProgressStyle.None => 2,
+                RatioDisplayStyle.Ring => 1,
+                RatioDisplayStyle.None => 2,
                 _ => 0,
             };
             ApplyProgressStylePanel(progress.Style);
@@ -273,6 +275,22 @@ public partial class MainWindow
             RingThicknessSlider.Value = progress.RingThickness;
             TextSpacingSlider.Value = progress.TextSpacing;
             TextSpacingValueText.Text = $"{progress.TextSpacing:0}";
+        }
+        else if (config is VolumeConfig volume)
+        {
+            VolumeStyleCombo.SelectedIndex = volume.Style switch
+            {
+                RatioDisplayStyle.Ring => 1,
+                RatioDisplayStyle.None => 2,
+                _ => 0,
+            };
+            ApplyVolumeStylePanel(volume.Style);
+            PopulateVolumePiecePanel(volume);
+            VolumeBarWidthSlider.Value = volume.BarWidth;
+            VolumeRingDiameterSlider.Value = volume.RingDiameter;
+            VolumeRingThicknessSlider.Value = volume.RingThickness;
+            VolumeTextSpacingSlider.Value = volume.TextSpacing;
+            VolumeTextSpacingValueText.Text = $"{volume.TextSpacing:0}";
         }
 
         _loadingPanel = false;
@@ -630,7 +648,7 @@ public partial class MainWindow
     private void ProgressStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ProgressStyleCombo.SelectedItem is not ComboBoxItem { Tag: string tag }
-            || !Enum.TryParse<ProgressStyle>(tag, out var style))
+            || !Enum.TryParse<RatioDisplayStyle>(tag, out var style))
         {
             return;
         }
@@ -644,17 +662,17 @@ public partial class MainWindow
     }
 
     /// <summary>Shows the bar or ring parameter group, matching the current style.</summary>
-    private void ApplyProgressStylePanel(ProgressStyle style)
+    private void ApplyProgressStylePanel(RatioDisplayStyle style)
     {
-        ProgressBarGroup.Visibility = style is ProgressStyle.Bar or ProgressStyle.Wavy ? Visibility.Visible : Visibility.Collapsed;
-        ProgressRingGroup.Visibility = style == ProgressStyle.Ring ? Visibility.Visible : Visibility.Collapsed;
+        ProgressBarGroup.Visibility = style is RatioDisplayStyle.Bar or RatioDisplayStyle.Wavy ? Visibility.Visible : Visibility.Collapsed;
+        ProgressRingGroup.Visibility = style == RatioDisplayStyle.Ring ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Syncs the four time-piece rows from the config; the center anchor is only
     /// offered by the ring style, so the anchor combos are repopulated per style.</summary>
     private void PopulateProgressPiecePanel(ProgressConfig progress)
     {
-        var includeCenter = progress.Style == ProgressStyle.Ring;
+        var includeCenter = progress.Style == RatioDisplayStyle.Ring;
         ElapsedVisibleCheck.IsChecked = progress.ShowElapsedTime;
         PopulateAnchorCombo(ElapsedAnchorCombo, progress.ElapsedTimeAnchor, includeCenter);
         RemainingVisibleCheck.IsChecked = progress.ShowRemainingTime;
@@ -697,6 +715,97 @@ public partial class MainWindow
             config.RingThickness = RingThicknessSlider.Value;
             RingThicknessValueText.Text = $"{RingThicknessSlider.Value:0}";
         });
+
+    private void VolumeStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (VolumeStyleCombo.SelectedItem is not ComboBoxItem { Tag: string tag }
+            || !Enum.TryParse<RatioDisplayStyle>(tag, out var style))
+        {
+            return;
+        }
+
+        CommitSelectedConfig<VolumeConfig>(config =>
+        {
+            config.Style = style;
+            ApplyVolumeStylePanel(style);
+            PopulateVolumePiecePanel(config);
+        });
+    }
+
+    /// <summary>Shows the bar or ring parameter group, matching the current style; none shows neither.</summary>
+    private void ApplyVolumeStylePanel(RatioDisplayStyle style)
+    {
+        VolumeBarGroup.Visibility = style is RatioDisplayStyle.Bar or RatioDisplayStyle.Wavy ? Visibility.Visible : Visibility.Collapsed;
+        VolumeRingGroup.Visibility = style == RatioDisplayStyle.Ring ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Syncs the two volume piece rows from the config; the center anchor is only
+    /// offered by the ring style, so the anchor combos are repopulated per style.</summary>
+    private void PopulateVolumePiecePanel(VolumeConfig volume)
+    {
+        var includeCenter = volume.Style == RatioDisplayStyle.Ring;
+        VolumeIconCheck.IsChecked = volume.ShowIcon;
+        PopulateAnchorCombo(VolumeIconAnchorCombo, volume.IconAnchor, includeCenter);
+        VolumePercentCheck.IsChecked = volume.ShowPercent;
+        PopulateAnchorCombo(VolumePercentAnchorCombo, volume.PercentAnchor, includeCenter);
+    }
+
+    private void VolumeBarWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<VolumeConfig>(config =>
+        {
+            config.BarWidth = VolumeBarWidthSlider.Value;
+            VolumeBarWidthValueText.Text = $"{VolumeBarWidthSlider.Value:0}";
+        });
+
+    private void VolumeTextSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<VolumeConfig>(config =>
+        {
+            config.TextSpacing = VolumeTextSpacingSlider.Value;
+            VolumeTextSpacingValueText.Text = $"{VolumeTextSpacingSlider.Value:0}";
+        });
+
+    private void VolumeRingDiameterSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<VolumeConfig>(config =>
+        {
+            config.RingDiameter = VolumeRingDiameterSlider.Value;
+            VolumeRingDiameterValueText.Text = $"{VolumeRingDiameterSlider.Value:0}";
+        });
+
+    private void VolumeRingThicknessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<VolumeConfig>(config =>
+        {
+            config.RingThickness = VolumeRingThicknessSlider.Value;
+            VolumeRingThicknessValueText.Text = $"{VolumeRingThicknessSlider.Value:0}";
+        });
+
+    private void VolumeIconCheck_Checked(object sender, RoutedEventArgs e)
+        => CommitVolumePieceVisibility(VolumeIconCheck, (config, visible) => config.ShowIcon = visible);
+
+    private void VolumeIconCheck_Unchecked(object sender, RoutedEventArgs e)
+        => CommitVolumePieceVisibility(VolumeIconCheck, (config, visible) => config.ShowIcon = visible);
+
+    private void VolumePercentCheck_Checked(object sender, RoutedEventArgs e)
+        => CommitVolumePieceVisibility(VolumePercentCheck, (config, visible) => config.ShowPercent = visible);
+
+    private void VolumePercentCheck_Unchecked(object sender, RoutedEventArgs e)
+        => CommitVolumePieceVisibility(VolumePercentCheck, (config, visible) => config.ShowPercent = visible);
+
+    private void VolumeIconAnchorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => CommitVolumePieceAnchor(VolumeIconAnchorCombo, (config, anchor) => config.IconAnchor = anchor);
+
+    private void VolumePercentAnchorCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => CommitVolumePieceAnchor(VolumePercentAnchorCombo, (config, anchor) => config.PercentAnchor = anchor);
+
+    private void CommitVolumePieceVisibility(CheckBox check, Action<VolumeConfig, bool> set)
+        => CommitSelectedConfig<VolumeConfig>(config => set(config, check.IsChecked == true));
+
+    private void CommitVolumePieceAnchor(ComboBox combo, Action<VolumeConfig, PieceAnchor> set)
+    {
+        if (combo.SelectedItem is ComboBoxItem { Tag: PieceAnchor anchor })
+        {
+            CommitSelectedConfig<VolumeConfig>(config => set(config, anchor));
+        }
+    }
 
     private void ElapsedVisibleCheck_Checked(object sender, RoutedEventArgs e)
         => CommitTimePieceVisibility(ElapsedVisibleCheck, (config, visible) => config.ShowElapsedTime = visible);

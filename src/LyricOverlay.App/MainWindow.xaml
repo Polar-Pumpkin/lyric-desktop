@@ -244,6 +244,77 @@
                         </StackPanel>
                     </StackPanel>
 
+                    <StackPanel x:Name="VolumePanelSection" Visibility="Collapsed">
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="样式" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="VolumeStyleCombo" Width="180"
+                                      SelectionChanged="VolumeStyleCombo_SelectionChanged">
+                                <ComboBoxItem Content="条形" Tag="Bar" />
+                                <ComboBoxItem Content="环形" Tag="Ring" />
+                                <ComboBoxItem Content="无" Tag="None" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel x:Name="VolumeBarGroup">
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <Slider x:Name="VolumeBarWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinBarWidth}"
+                                        Maximum="{x:Static core:ElementResizePolicy.MaxBarWidth}" Width="130"
+                                        ValueChanged="VolumeBarWidthSlider_ValueChanged" />
+                                <TextBlock x:Name="VolumeBarWidthValueText" Width="40" TextAlignment="Right"
+                                           Foreground="#DDDDDD" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel x:Name="VolumeRingGroup" Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="直径" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <Slider x:Name="VolumeRingDiameterSlider"
+                                        Minimum="{x:Static core:ElementResizePolicy.MinRingDiameter}"
+                                        Maximum="{x:Static core:ElementResizePolicy.MaxRingDiameter}" Width="130"
+                                        ValueChanged="VolumeRingDiameterSlider_ValueChanged" />
+                                <TextBlock x:Name="VolumeRingDiameterValueText" Width="40" TextAlignment="Right"
+                                           Foreground="#DDDDDD" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="厚度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <Slider x:Name="VolumeRingThicknessSlider"
+                                        Minimum="{x:Static core:ElementResizePolicy.MinRingThickness}"
+                                        Maximum="{x:Static core:ElementResizePolicy.MaxRingThickness}" Width="130"
+                                        ValueChanged="VolumeRingThicknessSlider_ValueChanged" />
+                                <TextBlock x:Name="VolumeRingThicknessValueText" Width="40" TextAlignment="Right"
+                                           Foreground="#DDDDDD" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="文本间距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <Slider x:Name="VolumeTextSpacingSlider" Minimum="0" Maximum="40" Width="130"
+                                    ValueChanged="VolumeTextSpacingSlider_ValueChanged" />
+                            <TextBlock x:Name="VolumeTextSpacingValueText" Width="40" TextAlignment="Right"
+                                       Foreground="#DDDDDD" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="音量图标" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <CheckBox x:Name="VolumeIconCheck" VerticalAlignment="Center"
+                                      Checked="VolumeIconCheck_Checked"
+                                      Unchecked="VolumeIconCheck_Unchecked" />
+                            <ComboBox x:Name="VolumeIconAnchorCombo" Width="94" Margin="8,0,0,0"
+                                      SelectionChanged="VolumeIconAnchorCombo_SelectionChanged" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="百分比" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <CheckBox x:Name="VolumePercentCheck" VerticalAlignment="Center"
+                                      Checked="VolumePercentCheck_Checked"
+                                      Unchecked="VolumePercentCheck_Unchecked" />
+                            <ComboBox x:Name="VolumePercentAnchorCombo" Width="94" Margin="8,0,0,0"
+                                      SelectionChanged="VolumePercentAnchorCombo_SelectionChanged" />
+                        </StackPanel>
+                    </StackPanel>
+
                     <StackPanel x:Name="TitlePanelSection" Visibility="Collapsed">
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />

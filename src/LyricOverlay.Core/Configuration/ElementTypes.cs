@@ -13,6 +13,7 @@ public enum ElementType
     Progress,
     VerticalLyrics,
     KaraokeLine,
+    Volume,
 }
 
 /// <summary>Text alignment for lyrics/title+artist elements.
@@ -47,12 +48,12 @@ public enum KaraokeTransition
 }
 
 /// <summary>
-/// Progress element render style. <see cref="Bar"/> (the zero value) is the fallback for
-/// unrecognized or null style values; <see cref="None"/> hides the progress display and
-/// renders the time text alone (pure text mode); <see cref="Wavy"/> is a reserved future
-/// value that currently renders like <see cref="Bar"/>.
+/// Shared ratio display render style for the progress and volume elements. <see cref="Bar"/>
+/// (the zero value) is the fallback for unrecognized or null style values; <see cref="None"/>
+/// hides the bar/ring display (progress = pure text mode, volume = icon+percent only);
+/// <see cref="Wavy"/> is a reserved future value that currently renders like <see cref="Bar"/>.
 /// </summary>
-public enum ProgressStyle
+public enum RatioDisplayStyle
 {
     Bar = 0,
     Ring,
@@ -100,6 +101,7 @@ public static class ElementTypeRegistry
         ElementType.Progress,
         ElementType.VerticalLyrics,
         ElementType.KaraokeLine,
+        ElementType.Volume,
     };
 
     /// <summary>Human-readable label for the edit sidebar.</summary>
@@ -110,6 +112,7 @@ public static class ElementTypeRegistry
         ElementType.Progress => "进度",
         ElementType.VerticalLyrics => "多行歌词",
         ElementType.KaraokeLine => "卡拉 OK",
+        ElementType.Volume => "音量",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
@@ -121,6 +124,7 @@ public static class ElementTypeRegistry
         ElementType.Progress => "progress",
         ElementType.VerticalLyrics => "vertical-lyrics",
         ElementType.KaraokeLine => "karaoke-line",
+        ElementType.Volume => "volume",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 }

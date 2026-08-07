@@ -100,22 +100,22 @@ public static class ElementResizePolicy
                 return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
             }
 
-            case ProgressConfig progress when progress.Style == ProgressStyle.None:
+            case RatioDisplayConfig ratio when ratio.Style == RatioDisplayStyle.None:
                 return (0, 0);
 
-            case ProgressConfig progress when progress.Style == ProgressStyle.Ring:
+            case RatioDisplayConfig ratio when ratio.Style == RatioDisplayStyle.Ring:
             {
-                var baseline = progress.RingDiameter;
+                var baseline = ratio.RingDiameter;
                 var diameter = MathUtils.Clamp(baseline + deltaWidth, MinRingDiameter, MaxRingDiameter);
-                progress.RingDiameter = diameter;
+                ratio.RingDiameter = diameter;
                 return (isLeft ? baseline - diameter : 0, isTop ? baseline - diameter : 0);
             }
 
-            case ProgressConfig progress:
+            case RatioDisplayConfig ratio:
             {
-                var baseline = progress.BarWidth;
+                var baseline = ratio.BarWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinBarWidth, MaxBarWidth);
-                progress.BarWidth = width;
+                ratio.BarWidth = width;
                 return (isLeft ? baseline - width : 0, 0);
             }
 

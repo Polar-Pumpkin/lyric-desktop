@@ -91,6 +91,11 @@ public static class ElementFactory
             X = boundsWidth / 2,
             Y = boundsHeight * 0.58,
         },
+        ElementType.Volume => new VolumeConfig
+        {
+            X = boundsWidth / 2 - RatioDisplayConfig.DefaultBarWidth / 2,
+            Y = boundsHeight * 0.82 + 40,
+        },
         _ => null,
     };
 }

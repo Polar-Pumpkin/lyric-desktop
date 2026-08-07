@@ -110,10 +110,15 @@ public sealed class TitleArtistConfig : AlignedTextElementConfig
     public TitleArtistLayout Layout { get; set; } = TitleArtistLayout.TitleFirst;
 }
 
-/// <summary>Progress element config: the time text plus an optional thin progress bar.</summary>
-public sealed class ProgressConfig : TextElementConfig
+/// <summary>
+/// Ratio display element config: the bar/ring render style and its geometry (bar width,
+/// ring diameter/thickness, text spacing) shared by the progress and volume elements.
+/// JSON field names and defaults stay identical to the former progress-only config, so
+/// pre-upgrade archives load unchanged.
+/// </summary>
+public class RatioDisplayConfig : TextElementConfig
 {
-    /// <summary>Default width of the optional progress bar, in DIPs.</summary>
+    /// <summary>Default width of the optional bar, in DIPs.</summary>
     public const double DefaultBarWidth = 400;
 
     /// <summary>Default ring diameter, in DIPs.</summary>
@@ -122,22 +127,13 @@ public sealed class ProgressConfig : TextElementConfig
     /// <summary>Default ring thickness, in DIPs.</summary>
     public const double DefaultRingThickness = 8;
 
-    /// <summary>Default gap between the time rows and the progress display, in DIPs.</summary>
+    /// <summary>Default gap between the text rows and the bar/ring display, in DIPs.</summary>
     public const double DefaultTextSpacing = 8;
 
-    public override ElementType Kind => ElementType.Progress;
+    /// <summary>Render style: bar, ring, or none (no bar/ring display); <see cref="RatioDisplayStyle.Wavy"/> is reserved and renders as bar.</summary>
+    public RatioDisplayStyle Style { get; set; } = RatioDisplayStyle.Bar;
 
-    /// <summary>Render style: bar, ring, or none (pure text mode); <see cref="ProgressStyle.Wavy"/> is reserved and renders as bar.</summary>
-    public ProgressStyle Style { get; set; } = ProgressStyle.Bar;
-
-    /// <summary>
-    /// Legacy bar-visibility switch, superseded by <see cref="Style"/> == <see cref="ProgressStyle.None"/>.
-    /// Kept so pre-upgrade configs load with their appearance intact; <see cref="ConfigStore"/> migrates
-    /// hidden bars to the none style on load.
-    /// </summary>
-    public bool ShowProgressBar { get; set; } = true;
-
-    /// <summary>Width of the progress bar in DIPs.</summary>
+    /// <summary>Width of the bar in DIPs.</summary>
     public double BarWidth { get; set; } = DefaultBarWidth;
 
     /// <summary>Ring outer diameter in DIPs.</summary>
@@ -146,8 +142,21 @@ public sealed class ProgressConfig : TextElementConfig
     /// <summary>Ring stroke thickness in DIPs.</summary>
     public double RingThickness { get; set; } = DefaultRingThickness;
 
-    /// <summary>Gap between the time rows and the progress display, in DIPs.</summary>
+    /// <summary>Gap between the text rows and the bar/ring display, in DIPs.</summary>
     public double TextSpacing { get; set; } = DefaultTextSpacing;
+}
+
+/// <summary>Progress element config: the time text plus an optional thin progress bar.</summary>
+public sealed class ProgressConfig : RatioDisplayConfig
+{
+    public override ElementType Kind => ElementType.Progress;
+
+    /// <summary>
+    /// Legacy bar-visibility switch, superseded by <see cref="RatioDisplayConfig.Style"/> == <see cref="RatioDisplayStyle.None"/>.
+    /// Kept so pre-upgrade configs load with their appearance intact; <see cref="ConfigStore"/> migrates
+    /// hidden bars to the none style on load.
+    /// </summary>
+    public bool ShowProgressBar { get; set; } = true;
 
     /// <summary>Whether the elapsed-time piece renders.</summary>
     public bool ShowElapsedTime { get; set; } = true;
@@ -172,6 +181,29 @@ public sealed class ProgressConfig : TextElementConfig
 
     /// <summary>Anchor of the percent piece.</summary>
     public PieceAnchor PercentAnchor { get; set; } = PieceAnchor.Right;
+}
+
+/// <summary>
+/// Volume element config: two independently toggled/anchored pieces (the icon and the percent
+/// text) around a ratio display of the system output volume. The icon always uses the system
+/// Segoe MDL2 Assets glyphs and inherits the element font size and color; the percent text
+/// uses the element's font parameters like every text piece.
+/// </summary>
+public sealed class VolumeConfig : RatioDisplayConfig
+{
+    public override ElementType Kind => ElementType.Volume;
+
+    /// <summary>Whether the volume icon piece renders.</summary>
+    public bool ShowIcon { get; set; } = true;
+
+    /// <summary>Anchor of the icon piece.</summary>
+    public PieceAnchor IconAnchor { get; set; } = PieceAnchor.Left;
+
+    /// <summary>Whether the percent text piece renders.</summary>
+    public bool ShowPercent { get; set; } = true;
+
+    /// <summary>Anchor of the percent text piece.</summary>
+    public PieceAnchor PercentAnchor { get; set; } = PieceAnchor.Top;
 }
 
 /// <summary>Multi-line lyrics element config: Apple Music style scrolling lyric viewport.</summary>
