@@ -63,4 +63,70 @@ public sealed class DisplayLayoutTests
         Assert.Equal(0, x);
         Assert.Equal(0, y);
     }
+
+    [Fact]
+    public void PresetAnchor_Unanchored_CornersKeepMargin()
+    {
+        var (x, y) = DisplayLayout.PresetAnchor(
+            PresetPosition.TopLeft, 1920, 1080, 300, 200, anchored: false, anchorFraction: 0);
+
+        Assert.Equal(DisplayLayout.PresetMargin, x, 4);
+        Assert.Equal(DisplayLayout.PresetMargin, y, 4);
+
+        (x, y) = DisplayLayout.PresetAnchor(
+            PresetPosition.BottomRight, 1920, 1080, 300, 200, anchored: false, anchorFraction: 0);
+
+        Assert.Equal(1920 - DisplayLayout.PresetMargin - 300, x, 4);
+        Assert.Equal(1080 - DisplayLayout.PresetMargin - 200, y, 4);
+    }
+
+    [Fact]
+    public void PresetAnchor_Unanchored_CenterCentersElement()
+    {
+        var (x, y) = DisplayLayout.PresetAnchor(
+            PresetPosition.Center, 1920, 1080, 300, 200, anchored: false, anchorFraction: 0);
+
+        Assert.Equal((1920 - 300) / 2, x, 4);
+        Assert.Equal((1080 - 200) / 2, y, 4);
+    }
+
+    [Fact]
+    public void PresetAnchor_AnchoredCenter_CenterColumnPutsAnchorAtCenter()
+    {
+        var (x, y) = DisplayLayout.PresetAnchor(
+            PresetPosition.Center, 1920, 1080, 300, 200, anchored: true, anchorFraction: 0.5);
+
+        Assert.Equal(960, x, 4);
+        Assert.Equal((1080 - 200) / 2, y, 4);
+    }
+
+    [Fact]
+    public void PresetAnchor_AnchoredCenter_RightColumnKeepsRightEdgeClear()
+    {
+        var (x, y) = DisplayLayout.PresetAnchor(
+            PresetPosition.TopRight, 1920, 1080, 300, 200, anchored: true, anchorFraction: 0.5);
+
+        Assert.Equal(1920 - DisplayLayout.PresetMargin - 150, x, 4);
+        Assert.Equal(DisplayLayout.PresetMargin, y, 4);
+    }
+
+    [Fact]
+    public void PresetAnchor_AnchoredLeft_LeftColumnKeepsLeftEdgeClear()
+    {
+        var (x, y) = DisplayLayout.PresetAnchor(
+            PresetPosition.TopLeft, 1920, 1080, 300, 200, anchored: true, anchorFraction: 0);
+
+        Assert.Equal(DisplayLayout.PresetMargin, x, 4);
+        Assert.Equal(DisplayLayout.PresetMargin, y, 4);
+    }
+
+    [Fact]
+    public void PresetAnchor_BottomCenter_KeepsBottomMargin()
+    {
+        var (x, y) = DisplayLayout.PresetAnchor(
+            PresetPosition.BottomCenter, 1920, 1080, 300, 200, anchored: false, anchorFraction: 0);
+
+        Assert.Equal((1920 - 300) / 2, x, 4);
+        Assert.Equal(1080 - DisplayLayout.PresetMargin - 200, y, 4);
+    }
 }

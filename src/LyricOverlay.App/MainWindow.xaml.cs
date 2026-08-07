@@ -129,6 +129,7 @@ public partial class MainWindow : Window
         Height = _currentBounds.Height;
 
         FontFamilyCombo.ItemsSource = _fontChoices;
+        ChineseFontFamilyCombo.ItemsSource = _fontChoices;
         NewElementTypeCombo.ItemsSource = ElementTypeChoices.Select(choice => choice.Label).ToList();
         NewElementTypeCombo.SelectedIndex = 0;
 
@@ -257,6 +258,7 @@ public partial class MainWindow : Window
     private void RegisterVisual(OverlayVisual visual)
     {
         _visuals.Add(visual);
+        visual.SnapTargetProvider = () => _visuals;
         if (visual is TitleArtistVisual titleArtist)
         {
             _titleArtistVisuals.Add(titleArtist);
@@ -733,6 +735,9 @@ public partial class MainWindow : Window
         VisibleCheck.IsChecked = visual.Config.Visible;
         FontSizeSlider.Value = visual.Config.FontSize;
         FontFamilyCombo.Text = visual.Config.FontFamily;
+        ChineseFontFamilyCombo.Text = visual.Config.ChineseFontFamily;
+        FontWeightCombo.SelectedIndex = Math.Max(0, Array.IndexOf(FontWeightValues, visual.Config.FontWeight));
+        ItalicCheck.IsChecked = visual.Config.FontStyle == "Italic";
         FontColorBox.Text = visual.Config.FontColor;
         UpdateColorSwatch(FontColorSwatch, visual.Config.FontColor);
 
@@ -844,6 +849,54 @@ public partial class MainWindow : Window
         {
             selected.Config.FontFamily = name;
         });
+    }
+
+    private void ChineseFontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => CommitChineseFontFamily();
+
+    private void ChineseFontFamilyCombo_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitChineseFontFamily();
+            e.Handled = true;
+        }
+    }
+
+    private void CommitChineseFontFamily()
+    {
+        var name = ChineseFontFamilyCombo.Text?.Trim() ?? "";
+        CommitSelectedConfig(selected => selected.Config.ChineseFontFamily = name);
+    }
+
+    private void FontWeightCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (FontWeightCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var value = FontWeightValues[FontWeightCombo.SelectedIndex];
+        CommitSelectedConfig(selected => selected.Config.FontWeight = value);
+    }
+
+    private void ItalicCheck_Checked(object sender, RoutedEventArgs e) => CommitItalic();
+
+    private void ItalicCheck_Unchecked(object sender, RoutedEventArgs e) => CommitItalic();
+
+    private void CommitItalic()
+        => CommitSelectedConfig(selected =>
+            selected.Config.FontStyle = ItalicCheck.IsChecked == true ? "Italic" : "Normal");
+
+    private void PresetPositionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingPanel || PresetPositionCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var preset = PresetPositions[PresetPositionCombo.SelectedIndex];
+        PresetPositionCombo.SelectedIndex = -1;
+        CommitSelectedConfig(selected => selected.ApplyPresetPosition(preset));
     }
 
     private void FontColorBox_KeyDown(object sender, KeyEventArgs e)
@@ -1226,4 +1279,13 @@ public partial class MainWindow : Window
     private static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
 
     private static readonly string[] AlignmentValues = { "Left", "Center", "Right" };
+
+    private static readonly string[] FontWeightValues = { "Normal", "Light", "SemiBold", "Bold" };
+
+    private static readonly PresetPosition[] PresetPositions =
+    {
+        PresetPosition.TopLeft, PresetPosition.TopCenter, PresetPosition.TopRight,
+        PresetPosition.MiddleLeft, PresetPosition.Center, PresetPosition.MiddleRight,
+        PresetPosition.BottomLeft, PresetPosition.BottomCenter, PresetPosition.BottomRight,
+    };
 }

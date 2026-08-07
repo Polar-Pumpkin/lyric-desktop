@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using LyricOverlay.Core;
 using LyricOverlay.Core.Configuration;
 
 namespace LyricOverlay.App;
@@ -16,13 +17,17 @@ public abstract class OverlayVisual
 {
     private const double ResizeHandleSize = 12;
 
+    /// <summary>Drag distance (DIPs) within which positions snap to alignment candidates.</summary>
+    private const double SnapDistance = 8;
+
+    /// <summary>Color of the dashed alignment guides shown while snapping during a drag.</summary>
+    private static readonly Color GuideColor = Color.FromArgb(0xFF, 0x44, 0xAA, 0xFF);
+
     private readonly Canvas _canvas;
     private readonly Action _onLayoutChanged;
 
     private bool _dragging;
     private Point _dragStart;
-    private double _dragOriginX;
-    private double _dragOriginY;
 
     private bool _resizing;
     private Point _resizeStart;
@@ -57,15 +62,21 @@ public abstract class OverlayVisual
     /// content-driven size changes keep the aligned point (left edge, center, or right edge)
     /// fixed instead of growing from the top-left corner.
     /// </summary>
-    protected virtual bool PositionAnchorsToAlignment => false;
+    public virtual bool PositionAnchorsToAlignment => false;
 
     /// <summary>Anchor position as a fraction of the element width: 0 = left edge, 1 = right edge, 0.5 = center.</summary>
-    private double AnchorFraction => Config.Alignment switch
+    public double AnchorFraction => Config.Alignment switch
     {
         "Left" => 0,
         "Right" => 1,
         _ => 0.5,
     };
+
+    /// <summary>
+    /// Provides the other elements a drag may snap and align to; wired by the host window.
+    /// Null disables snapping (nothing to snap against).
+    /// </summary>
+    public Func<IEnumerable<OverlayVisual>>? SnapTargetProvider { get; set; }
 
     private double _lastPositionedWidth = double.NaN;
 
@@ -116,6 +127,48 @@ public abstract class OverlayVisual
         }
     }
 
+    /// <summary>
+    /// Places the element at a quick-position preset (see <see cref="DisplayLayout.PresetAnchor"/>),
+    /// keeping it clear of the canvas edges. Uses the rendered size so the position is exact.
+    /// </summary>
+    public void ApplyPresetPosition(PresetPosition preset)
+    {
+        var (x, y) = DisplayLayout.PresetAnchor(
+            preset,
+            _canvas.ActualWidth, _canvas.ActualHeight,
+            Root.ActualWidth, Root.ActualHeight,
+            PositionAnchorsToAlignment,
+            PositionAnchorsToAlignment ? AnchorFraction : 0);
+        Config.X = Clamp(x, 0, Math.Max(0, _canvas.ActualWidth - 1));
+        Config.Y = Clamp(y, 0, Math.Max(0, _canvas.ActualHeight - 1));
+        ApplyConfig();
+    }
+
+    /// <summary>Builds the element's font with its Western font first and the Chinese font as fallback.</summary>
+    protected static FontFamily BuildFontFamily(ElementConfig config)
+    {
+        var chinese = string.IsNullOrWhiteSpace(config.ChineseFontFamily)
+            ? null
+            : config.ChineseFontFamily.Trim();
+        if (chinese is null || string.Equals(chinese, config.FontFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            return new FontFamily(config.FontFamily);
+        }
+
+        return new FontFamily($"{config.FontFamily}, {chinese}");
+    }
+
+    protected static FontWeight BuildFontWeight(ElementConfig config) => config.FontWeight switch
+    {
+        "Light" => FontWeights.Light,
+        "SemiBold" => FontWeights.SemiBold,
+        "Bold" => FontWeights.Bold,
+        _ => FontWeights.Normal,
+    };
+
+    protected static FontStyle BuildFontStyle(ElementConfig config) =>
+        config.FontStyle == "Italic" ? FontStyles.Italic : FontStyles.Normal;
+
     /// <summary>Refreshes whether the element is shown, based on host state and own content.</summary>
     public void RefreshVisibility(bool ypmAvailable, bool hasTrack)
         => Root.Visibility = ypmAvailable && hasTrack && Config.Visible && HasContent
@@ -137,8 +190,7 @@ public abstract class OverlayVisual
         e.Handled = true;
         _dragging = true;
         _dragStart = e.GetPosition(_canvas);
-        _dragOriginX = Config.X;
-        _dragOriginY = Config.Y;
+        HideGuides();
         Root.CaptureMouse();
     }
 
@@ -151,11 +203,143 @@ public abstract class OverlayVisual
 
         var current = e.GetPosition(_canvas);
         var delta = current - _dragStart;
-        var x = Clamp(_dragOriginX + delta.X, MinAnchorX(), MaxAnchorX());
-        var y = Clamp(_dragOriginY + delta.Y, 0, Math.Max(0, _canvas.ActualHeight - Root.ActualHeight));
+        var rawLeft = Canvas.GetLeft(Root) + delta.X;
+        var rawTop = Canvas.GetTop(Root) + delta.Y;
+        var (snapX, snapY, guideX, guideY) = ComputeSnap(rawLeft, rawTop);
+
+        var x = Clamp(
+            rawLeft + snapX + (PositionAnchorsToAlignment ? AnchorFraction * Root.ActualWidth : 0),
+            MinAnchorX(), MaxAnchorX());
+        var y = Clamp(rawTop + snapY, 0, Math.Max(0, _canvas.ActualHeight - Root.ActualHeight));
         Config.X = x;
         Config.Y = y;
         ApplyPosition();
+        ShowGuides(guideX, guideY);
+    }
+
+    /// <summary>
+    /// Computes the horizontal/vertical snap adjustments and the guide positions for the
+    /// element at the given rendered top-left, against the canvas edges, the canvas center,
+    /// and the edges/centers of the other visible elements.
+    /// </summary>
+    private (double DeltaX, double DeltaY, double? GuideX, double? GuideY) ComputeSnap(double left, double top)
+    {
+        var width = Root.ActualWidth;
+        var height = Root.ActualHeight;
+        if (width <= 0 || height <= 0)
+        {
+            return (0, 0, null, null);
+        }
+
+        var xs = new List<double> { 0, _canvas.ActualWidth / 2, _canvas.ActualWidth };
+        var ys = new List<double> { 0, _canvas.ActualHeight / 2, _canvas.ActualHeight };
+        if (SnapTargetProvider is not null)
+        {
+            foreach (var target in SnapTargetProvider())
+            {
+                if (ReferenceEquals(target, this) || target.Root.Visibility != Visibility.Visible)
+                {
+                    continue;
+                }
+
+                var targetLeft = Canvas.GetLeft(target.Root);
+                var targetTop = Canvas.GetTop(target.Root);
+                var targetWidth = target.Root.ActualWidth;
+                var targetHeight = target.Root.ActualHeight;
+                if (targetWidth > 0)
+                {
+                    xs.Add(targetLeft);
+                    xs.Add(targetLeft + targetWidth / 2);
+                    xs.Add(targetLeft + targetWidth);
+                }
+
+                if (targetHeight > 0)
+                {
+                    ys.Add(targetTop);
+                    ys.Add(targetTop + targetHeight / 2);
+                    ys.Add(targetTop + targetHeight);
+                }
+            }
+        }
+
+        var ownXs = new[] { left, left + width / 2, left + width };
+        var ownYs = new[] { top, top + height / 2, top + height };
+        var snapX = SnapMath.Snap(ownXs, xs, SnapDistance);
+        var snapY = SnapMath.Snap(ownYs, ys, SnapDistance);
+        return (snapX.Delta, snapY.Delta, snapX.GuideLine, snapY.GuideLine);
+    }
+
+    private void ShowGuides(double? guideX, double? guideY)
+    {
+        if (guideX is not null)
+        {
+            var guide = EnsureGuide(true);
+            guide.X1 = guideX.Value;
+            guide.X2 = guideX.Value;
+            guide.Y1 = 0;
+            guide.Y2 = Math.Max(1, _canvas.ActualHeight);
+            guide.Visibility = Visibility.Visible;
+        }
+        else if (_guideV is not null)
+        {
+            _guideV.Visibility = Visibility.Collapsed;
+        }
+
+        if (guideY is not null)
+        {
+            var guide = EnsureGuide(false);
+            guide.Y1 = guideY.Value;
+            guide.Y2 = guideY.Value;
+            guide.X1 = 0;
+            guide.X2 = Math.Max(1, _canvas.ActualWidth);
+            guide.Visibility = Visibility.Visible;
+        }
+        else if (_guideH is not null)
+        {
+            _guideH.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void HideGuides()
+    {
+        if (_guideV is not null)
+        {
+            _guideV.Visibility = Visibility.Collapsed;
+        }
+
+        if (_guideH is not null)
+        {
+            _guideH.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private Line EnsureGuide(bool vertical)
+    {
+        var guide = vertical ? _guideV : _guideH;
+        if (guide is not null)
+        {
+            return guide;
+        }
+
+        guide = new Line
+        {
+            Stroke = new SolidColorBrush(GuideColor),
+            StrokeThickness = 1,
+            StrokeDashArray = new DoubleCollection { 4, 2 },
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+        _canvas.Children.Add(guide);
+        if (vertical)
+        {
+            _guideV = guide;
+        }
+        else
+        {
+            _guideH = guide;
+        }
+
+        return guide;
     }
 
     /// <summary>Smallest Config.X that keeps the element inside the canvas: the anchor itself (anchored) or 0.</summary>
@@ -188,6 +372,7 @@ public abstract class OverlayVisual
         }
 
         _dragging = false;
+        HideGuides();
         Root.ReleaseMouseCapture();
         _onLayoutChanged();
     }
@@ -333,6 +518,7 @@ public abstract class OverlayVisual
         }
 
         _resizing = false;
+        HideGuides();
         Root.ReleaseMouseCapture();
         _onLayoutChanged();
     }
@@ -340,6 +526,9 @@ public abstract class OverlayVisual
     protected static double Clamp(double value, double min, double max) => Math.Min(Math.Max(value, min), max);
 
     private readonly List<Border> _resizeHandles = new();
+
+    private Line? _guideV;
+    private Line? _guideH;
 
     private Rectangle SelectionBox { get; set; } = null!;
 

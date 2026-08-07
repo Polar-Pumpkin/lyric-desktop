@@ -47,6 +47,16 @@ public sealed class ElementConfig
     public double Y { get; set; }
     public double Opacity { get; set; } = 1.0;
     public string FontFamily { get; set; } = DefaultFontFamily;
+
+    /// <summary>Fallback font for Chinese/CJK glyphs; empty means the element font renders everything.</summary>
+    public string ChineseFontFamily { get; set; } = "";
+
+    /// <summary>"Normal", "Light", "SemiBold", or "Bold".</summary>
+    public string FontWeight { get; set; } = "Normal";
+
+    /// <summary>"Normal" or "Italic".</summary>
+    public string FontStyle { get; set; } = "Normal";
+
     public double FontSize { get; set; } = 28;
     public string FontColor { get; set; } = DefaultFontColor;
 

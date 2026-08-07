@@ -162,7 +162,9 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         var lines = document.Lines;
         var windowEnd = Math.Min(lines.Count - 1, _currentIndex + SlotsBeforeAndAfter);
 
-        var fontFamily = new FontFamily(Config.FontFamily);
+        var fontFamily = BuildFontFamily(Config);
+        var fontWeight = BuildFontWeight(Config);
+        var fontStyle = BuildFontStyle(Config);
         var brush = ParseColor(Config.FontColor);
         var alignment = Config.Alignment switch
         {
@@ -191,6 +193,8 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
             }
 
             slot.MainText.FontFamily = fontFamily;
+            slot.MainText.FontWeight = fontWeight;
+            slot.MainText.FontStyle = fontStyle;
             slot.MainText.Foreground = brush;
             slot.MainText.TextAlignment = alignment;
             slot.MainText.Text = line.Text;
@@ -208,6 +212,8 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
 
             var hasTranslation = GlobalShowTranslation && Config.ShowTranslation && line.Translation is not null;
             slot.TranslationText.FontFamily = fontFamily;
+            slot.TranslationText.FontWeight = fontWeight;
+            slot.TranslationText.FontStyle = fontStyle;
             slot.TranslationText.Foreground = brush;
             slot.TranslationText.TextAlignment = alignment;
             slot.TranslationText.FontSize = Config.FontSize * TranslationFontScale;

@@ -61,7 +61,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
     public override string DisplayName => $"卡拉 OK（{Config.Id}）";
 
     /// <summary>The line text width changes per lyric line; keep the alignment anchor fixed instead of the top-left corner.</summary>
-    protected override bool PositionAnchorsToAlignment => true;
+    public override bool PositionAnchorsToAlignment => true;
 
     protected override void OnDocumentChanged()
     {
@@ -107,9 +107,13 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
     public override void ApplyConfig()
     {
         base.ApplyConfig();
-        var family = new FontFamily(Config.FontFamily);
+        var family = BuildFontFamily(Config);
+        var weight = BuildFontWeight(Config);
+        var style = BuildFontStyle(Config);
 
         _lineText.FontFamily = family;
+        _lineText.FontWeight = weight;
+        _lineText.FontStyle = style;
         _lineText.FontSize = Config.FontSize;
         _lineText.MaxWidth = Math.Max(Config.MaxWidth, 200);
         _lineText.TextAlignment = Config.Alignment switch
@@ -120,6 +124,8 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
         };
 
         _translationText.FontFamily = family;
+        _translationText.FontWeight = weight;
+        _translationText.FontStyle = style;
         _translationText.FontSize = Config.FontSize * TranslationFontScale;
         _translationText.Foreground = ParseColor(Config.FontColor);
         _translationText.Opacity = 0.75;

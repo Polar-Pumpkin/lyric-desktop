@@ -55,6 +55,22 @@
                                FontSize="12" Foreground="#AAAAAA" />
 
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="预设位置" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <ComboBox x:Name="PresetPositionCombo" Width="180"
+                                  SelectionChanged="PresetPositionCombo_SelectionChanged">
+                            <ComboBoxItem Content="左上" Tag="TopLeft" />
+                            <ComboBoxItem Content="顶部居中" Tag="TopCenter" />
+                            <ComboBoxItem Content="右上" Tag="TopRight" />
+                            <ComboBoxItem Content="左中" Tag="MiddleLeft" />
+                            <ComboBoxItem Content="居中" Tag="Center" />
+                            <ComboBoxItem Content="右中" Tag="MiddleRight" />
+                            <ComboBoxItem Content="左下" Tag="BottomLeft" />
+                            <ComboBoxItem Content="底部居中" Tag="BottomCenter" />
+                            <ComboBoxItem Content="右下" Tag="BottomRight" />
+                        </ComboBox>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <TextBlock Text="显示" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
                         <CheckBox x:Name="VisibleCheck" VerticalAlignment="Center"
                                   Checked="VisibleCheck_Checked"
@@ -80,10 +96,35 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                            <TextBlock Text="字体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <TextBlock Text="西文字体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
                             <ComboBox x:Name="FontFamilyCombo" IsEditable="True" Width="180"
                                       SelectionChanged="FontFamilyCombo_SelectionChanged"
                                       KeyDown="FontFamilyCombo_KeyDown" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="中文字体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="ChineseFontFamilyCombo" IsEditable="True" Width="180"
+                                      SelectionChanged="ChineseFontFamilyCombo_SelectionChanged"
+                                      KeyDown="ChineseFontFamilyCombo_KeyDown" />
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="字重" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="FontWeightCombo" Width="180"
+                                      SelectionChanged="FontWeightCombo_SelectionChanged">
+                                <ComboBoxItem Content="常规" Tag="Normal" />
+                                <ComboBoxItem Content="细体" Tag="Light" />
+                                <ComboBoxItem Content="半粗" Tag="SemiBold" />
+                                <ComboBoxItem Content="粗体" Tag="Bold" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="斜体" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <CheckBox x:Name="ItalicCheck" VerticalAlignment="Center"
+                                      Checked="ItalicCheck_Checked"
+                                      Unchecked="ItalicCheck_Unchecked" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">

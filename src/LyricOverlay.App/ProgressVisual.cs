@@ -66,10 +66,12 @@ public sealed class ProgressVisual : OverlayVisual
     public override void ApplyConfig()
     {
         base.ApplyConfig();
-        var family = new FontFamily(Config.FontFamily);
+        var family = BuildFontFamily(Config);
         var color = ((SolidColorBrush)ParseColor(Config.FontColor)).Color;
 
         _timeText.FontFamily = family;
+        _timeText.FontWeight = BuildFontWeight(Config);
+        _timeText.FontStyle = BuildFontStyle(Config);
         _timeText.FontSize = Config.FontSize;
         _timeText.Foreground = ParseColor(Config.FontColor);
 

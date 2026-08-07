@@ -51,7 +51,7 @@ public sealed class TitleArtistVisual : OverlayVisual
     public override string DisplayName => $"标题+作者（{Config.Id}）";
 
     /// <summary>The title text width changes per track; keep the alignment anchor fixed instead of the top-left corner.</summary>
-    protected override bool PositionAnchorsToAlignment => true;
+    public override bool PositionAnchorsToAlignment => true;
 
     public override bool HasContent => true;
 
@@ -59,7 +59,9 @@ public sealed class TitleArtistVisual : OverlayVisual
     {
         base.ApplyConfig();
         var brush = ParseColor(Config.FontColor);
-        var family = new FontFamily(Config.FontFamily);
+        var family = BuildFontFamily(Config);
+        var weight = BuildFontWeight(Config);
+        var style = BuildFontStyle(Config);
         var alignment = Config.Alignment switch
         {
             "Left" => TextAlignment.Left,
@@ -68,10 +70,14 @@ public sealed class TitleArtistVisual : OverlayVisual
         };
 
         TitleText.FontFamily = family;
+        TitleText.FontWeight = weight;
+        TitleText.FontStyle = style;
         TitleText.FontSize = Config.FontSize;
         TitleText.Foreground = brush;
         TitleText.TextAlignment = alignment;
         ArtistText.FontFamily = family;
+        ArtistText.FontWeight = weight;
+        ArtistText.FontStyle = style;
         ArtistText.FontSize = Config.FontSize * 0.7;
         ArtistText.Foreground = brush;
         ArtistText.TextAlignment = alignment;
