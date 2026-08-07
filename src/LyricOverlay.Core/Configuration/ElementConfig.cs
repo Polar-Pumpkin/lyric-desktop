@@ -105,6 +105,9 @@ public sealed class TitleArtistConfig : AlignedTextElementConfig
 
     /// <summary>Text region width in DIPs; 0 means the region hugs the text.</summary>
     public double Width { get; set; }
+
+    /// <summary>Stack order of the two lines: title above artist (default) or artist above title.</summary>
+    public TitleArtistLayout Layout { get; set; } = TitleArtistLayout.TitleFirst;
 }
 
 /// <summary>Progress element config: the time text plus an optional thin progress bar.</summary>

@@ -253,6 +253,15 @@
                             <TextBlock x:Name="TitleWidthValueText" Width="40" TextAlignment="Right"
                                        Foreground="#DDDDDD" />
                         </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="次序" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="TitleLayoutCombo" Width="180"
+                                      SelectionChanged="TitleLayoutCombo_SelectionChanged">
+                                <ComboBoxItem Content="标题在上" Tag="TitleFirst" />
+                                <ComboBoxItem Content="作者在上" Tag="ArtistFirst" />
+                            </ComboBox>
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel x:Name="AlignmentPanelSection" Visibility="Collapsed">

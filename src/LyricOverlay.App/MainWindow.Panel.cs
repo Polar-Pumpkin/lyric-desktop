@@ -251,6 +251,7 @@ public partial class MainWindow
         {
             TitleWidthSlider.Value = title.Width > 0 ? title.Width : TitleArtistConfig.DefaultTitleWidth;
             TitleWidthValueText.Text = $"{TitleWidthSlider.Value:0}";
+            TitleLayoutCombo.SelectedIndex = Math.Max(0, Array.IndexOf(TitleLayoutValues, title.Layout));
         }
         else if (config is CoverConfig cover)
         {
@@ -562,6 +563,17 @@ public partial class MainWindow
             TitleWidthValueText.Text = $"{TitleWidthSlider.Value:0}";
         });
 
+    private void TitleLayoutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TitleLayoutCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var value = TitleLayoutValues[TitleLayoutCombo.SelectedIndex];
+        CommitSelectedConfig<TitleArtistConfig>(config => config.Layout = value);
+    }
+
     private void AlignmentCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (AlignmentCombo.SelectedIndex < 0)
@@ -735,6 +747,9 @@ public partial class MainWindow
 
     private static readonly ElementAlignment[] AlignmentValues =
         { ElementAlignment.Left, ElementAlignment.Center, ElementAlignment.Right };
+
+    private static readonly TitleArtistLayout[] TitleLayoutValues =
+        { TitleArtistLayout.TitleFirst, TitleArtistLayout.ArtistFirst };
 
     private static readonly string[] FontWeightValues = { "Normal", "Light", "SemiBold", "Bold" };
 

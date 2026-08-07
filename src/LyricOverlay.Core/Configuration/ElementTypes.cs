@@ -61,6 +61,16 @@ public enum ProgressStyle
 }
 
 /// <summary>
+/// Title+artist line order. <see cref="TitleFirst"/> (the zero value) keeps the legacy
+/// title-above-artist layout and is also the fallback for unrecognized or null values.
+/// </summary>
+public enum TitleArtistLayout
+{
+    TitleFirst = 0,
+    ArtistFirst,
+}
+
+/// <summary>
 /// Placement of a progress time piece relative to the progress display. <see cref="Top"/>
 /// (the zero value) is the fallback for unrecognized or null values. <see cref="Center"/>
 /// is only usable by the ring style; the bar style's planner folds center pieces into the

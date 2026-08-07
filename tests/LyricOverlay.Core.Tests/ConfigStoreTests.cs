@@ -462,6 +462,62 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveThenLoad_RoundTripsTitleArtistLayout()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new TitleArtistConfig
+        {
+            Id = "title-1",
+            Layout = TitleArtistLayout.ArtistFirst,
+        });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        var title = Assert.IsType<TitleArtistConfig>(element);
+        Assert.Equal(TitleArtistLayout.ArtistFirst, title.Layout);
+    }
+
+    [Fact]
+    public void Load_WhenTitleArtistLayoutMissing_UsesTitleFirst()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "TitleArtist" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var title = Assert.IsType<TitleArtistConfig>(element);
+        Assert.Equal(TitleArtistLayout.TitleFirst, title.Layout);
+    }
+
+    [Fact]
+    public void Load_WhenTitleArtistLayoutNull_FallsBackToTitleFirst()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "TitleArtist", "layout": null } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var title = Assert.IsType<TitleArtistConfig>(element);
+        Assert.Equal(TitleArtistLayout.TitleFirst, title.Layout);
+    }
+
+    [Fact]
+    public void Load_WhenTitleArtistLayoutUnknown_FallsBackToTitleFirst()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "TitleArtist", "layout": "SideBySide" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var title = Assert.IsType<TitleArtistConfig>(element);
+        Assert.Equal(TitleArtistLayout.TitleFirst, title.Layout);
+    }
+
+    [Fact]
     public void SaveThenLoad_RoundTripsKaraokeElementFields()
     {
         var config = AppConfig.CreateDefault();

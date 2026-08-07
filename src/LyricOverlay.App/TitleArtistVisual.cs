@@ -82,5 +82,30 @@ public sealed class TitleArtistVisual : OverlayVisual<TitleArtistConfig>
         ArtistText.Foreground = brush;
         ArtistText.TextAlignment = alignment;
         _contentStack.Width = Config.Width > 0 ? Config.Width : double.NaN;
+        ApplyLineOrder();
+    }
+
+    /// <summary>Stacks the two lines in the configured order: title above artist, or artist above title.</summary>
+    private void ApplyLineOrder()
+    {
+        if (_contentStack.Children.Count > 0
+            && ReferenceEquals(_contentStack.Children[0],
+                Config.Layout == TitleArtistLayout.ArtistFirst ? ArtistText : TitleText))
+        {
+            return;
+        }
+
+        _contentStack.Children.Remove(ArtistText);
+        _contentStack.Children.Remove(TitleText);
+        if (Config.Layout == TitleArtistLayout.ArtistFirst)
+        {
+            _contentStack.Children.Add(ArtistText);
+            _contentStack.Children.Add(TitleText);
+        }
+        else
+        {
+            _contentStack.Children.Add(TitleText);
+            _contentStack.Children.Add(ArtistText);
+        }
     }
 }
