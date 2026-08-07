@@ -14,9 +14,9 @@ namespace LyricOverlay.App;
 /// or when the download/decode fails — the element never crashes. A stale-load guard discards
 /// images that arrive after the track has already changed.
 /// </summary>
-public sealed class CoverVisual : OverlayVisual
+public sealed class CoverVisual : OverlayVisual<CoverConfig>
 {
-    public const double DefaultSize = ElementConfig.DefaultCoverSize;
+    public const double DefaultSize = CoverConfig.DefaultCoverSize;
     private const double CornerRadius = 12;
 
     private readonly CoverImageCache _cache;
@@ -26,7 +26,7 @@ public sealed class CoverVisual : OverlayVisual
     private int _loadGeneration;
     private string? _currentUrl;
 
-    public CoverVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged, CoverImageCache cache)
+    public CoverVisual(CoverConfig config, Canvas canvas, Action onLayoutChanged, CoverImageCache cache)
         : base(config, canvas, onLayoutChanged)
     {
         _cache = cache;

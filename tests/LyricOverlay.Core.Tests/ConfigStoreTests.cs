@@ -34,10 +34,9 @@ public sealed class ConfigStoreTests : IDisposable
     public void SaveThenLoad_RoundTripsAllFields()
     {
         var config = AppConfig.CreateDefault();
-        config.Elements.Add(new ElementConfig
+        config.Elements.Add(new TitleArtistConfig
         {
             Id = "el-1",
-            Type = ElementType.TitleArtist,
             Visible = false,
             X = 123.5,
             Y = 456.25,
@@ -52,15 +51,16 @@ public sealed class ConfigStoreTests : IDisposable
 
         Assert.Equal(config.Version, loaded.Version);
         var element = Assert.Single(loaded.Elements);
-        Assert.Equal("el-1", element.Id);
-        Assert.Equal(ElementType.TitleArtist, element.Type);
-        Assert.False(element.Visible);
-        Assert.Equal(123.5, element.X);
-        Assert.Equal(456.25, element.Y);
-        Assert.Equal(0.7, element.Opacity);
-        Assert.Equal("Segoe UI", element.FontFamily);
-        Assert.Equal(42, element.FontSize);
-        Assert.Equal("#FF112233", element.FontColor);
+        var title = Assert.IsType<TitleArtistConfig>(element);
+        Assert.Equal("el-1", title.Id);
+        Assert.Equal(ElementType.TitleArtist, title.Kind);
+        Assert.False(title.Visible);
+        Assert.Equal(123.5, title.X);
+        Assert.Equal(456.25, title.Y);
+        Assert.Equal(0.7, title.Opacity);
+        Assert.Equal("Segoe UI", title.FontFamily);
+        Assert.Equal(42, title.FontSize);
+        Assert.Equal("#FF112233", title.FontColor);
     }
 
     [Fact]
@@ -91,24 +91,50 @@ public sealed class ConfigStoreTests : IDisposable
 
         var element = Assert.Single(config.Elements);
         Assert.Equal("el-1", element.Id);
-        Assert.Equal(ElementType.TitleArtist, element.Type);
+        Assert.Equal(ElementType.TitleArtist, element.Kind);
     }
 
     [Fact]
-    public void Load_WhenFieldsMissing_KeepsPropertyDefaults()
+    public void Load_WhenTypeMissing_FallsBackToBase()
     {
         File.WriteAllText(_store.Path, """
-            {
-              "elements": [ { "id": "el-1" } ]
-            }
+            { "elements": [ { "id": "el-1", "visible": false, "opacity": 0.5 } ] }
             """);
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal(ElementType.TitleArtist, element.Type);
-        Assert.True(element.Visible);
-        Assert.Equal(1.0, element.Opacity);
-        Assert.Equal(28, element.FontSize);
+        Assert.Equal(ElementType.Unknown, element.Kind);
+        Assert.Equal("el-1", element.Id);
+        Assert.False(element.Visible);
+        Assert.Equal(0.5, element.Opacity);
+        Assert.Equal(0, element.X);
+        Assert.Equal(0, element.Y);
+    }
+
+    [Fact]
+    public void Load_WhenTypeNull_FallsBackToBase()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": null } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal(ElementType.Unknown, element.Kind);
+        Assert.Equal("el-1", element.Id);
+    }
+
+    [Fact]
+    public void Load_WhenUnknownType_KeepsElementButDoesNotRender()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Mystery" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        Assert.Equal(ElementType.Unknown, element.Kind);
+        Assert.Equal("el-1", element.Id);
     }
 
     [Fact]
@@ -129,24 +155,24 @@ public sealed class ConfigStoreTests : IDisposable
     {
         File.WriteAllText(_store.Path, """
             {
-              "elements": [ { "id": "el-1", "fontFamily": null, "fontColor": null } ]
+              "elements": [ { "id": "el-1", "type": "TitleArtist", "fontFamily": null, "fontColor": null } ]
             }
             """);
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal("Microsoft YaHei UI", element.FontFamily);
-        Assert.Equal("#FFFFFFFF", element.FontColor);
+        var title = Assert.IsType<TitleArtistConfig>(element);
+        Assert.Equal("Microsoft YaHei UI", title.FontFamily);
+        Assert.Equal("#FFFFFFFF", title.FontColor);
     }
 
     [Fact]
     public void SaveThenLoad_RoundTripsLyricsElementFields()
     {
         var config = AppConfig.CreateDefault();
-        config.Elements.Add(new ElementConfig
+        config.Elements.Add(new VerticalLyricsConfig
         {
             Id = "lyrics-1",
-            Type = ElementType.VerticalLyrics,
             LineSpacing = 22,
             Alignment = ElementAlignment.Right,
             MaxWidth = 1200,
@@ -157,29 +183,28 @@ public sealed class ConfigStoreTests : IDisposable
         _store.Save(config);
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal(ElementType.VerticalLyrics, element.Type);
-        Assert.Equal(22, element.LineSpacing);
-        Assert.Equal(ElementAlignment.Right, element.Alignment);
-        Assert.Equal(1200, element.MaxWidth);
-        Assert.False(element.ShowTranslation);
-        Assert.Equal(1.3, element.CurrentLineScale);
+        var lyrics = Assert.IsType<VerticalLyricsConfig>(element);
+        Assert.Equal(ElementType.VerticalLyrics, lyrics.Kind);
+        Assert.Equal(22, lyrics.LineSpacing);
+        Assert.Equal(ElementAlignment.Right, lyrics.Alignment);
+        Assert.Equal(1200, lyrics.MaxWidth);
+        Assert.False(lyrics.ShowTranslation);
+        Assert.Equal(1.3, lyrics.CurrentLineScale);
     }
 
     [Fact]
     public void SaveThenLoad_RoundTripsCoverAndProgressElementFields()
     {
         var config = AppConfig.CreateDefault();
-        config.Elements.Add(new ElementConfig
+        config.Elements.Add(new CoverConfig
         {
             Id = "cover-1",
-            Type = ElementType.Cover,
             Width = 320,
             Height = 240,
         });
-        config.Elements.Add(new ElementConfig
+        config.Elements.Add(new ProgressConfig
         {
             Id = "progress-1",
-            Type = ElementType.Progress,
             ShowProgressBar = false,
             BarWidth = 600,
         });
@@ -188,13 +213,13 @@ public sealed class ConfigStoreTests : IDisposable
         var loaded = _store.Load();
 
         Assert.Equal(2, loaded.Elements.Count);
-        var cover = loaded.Elements[0];
-        Assert.Equal(ElementType.Cover, cover.Type);
+        var cover = Assert.IsType<CoverConfig>(loaded.Elements[0]);
+        Assert.Equal(ElementType.Cover, cover.Kind);
         Assert.Equal(320, cover.Width);
         Assert.Equal(240, cover.Height);
 
-        var progress = loaded.Elements[1];
-        Assert.Equal(ElementType.Progress, progress.Type);
+        var progress = Assert.IsType<ProgressConfig>(loaded.Elements[1]);
+        Assert.Equal(ElementType.Progress, progress.Kind);
         Assert.False(progress.ShowProgressBar);
         Assert.Equal(600, progress.BarWidth);
     }
@@ -208,34 +233,48 @@ public sealed class ConfigStoreTests : IDisposable
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal(0, element.Width);
-        Assert.Equal(0, element.Height);
-        Assert.True(element.ShowProgressBar);
-        Assert.Equal(400, element.BarWidth);
+        var cover = Assert.IsType<CoverConfig>(element);
+        Assert.Equal(0, cover.Width);
+        Assert.Equal(0, cover.Height);
+    }
+
+    [Fact]
+    public void Load_WhenProgressFieldsMissing_UsesDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Progress" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var progress = Assert.IsType<ProgressConfig>(element);
+        Assert.True(progress.ShowProgressBar);
+        Assert.Equal(ProgressConfig.DefaultBarWidth, progress.BarWidth);
     }
 
     [Fact]
     public void Load_WhenAlignmentNull_FallsBackToCenter()
     {
         File.WriteAllText(_store.Path, """
-            { "elements": [ { "id": "el-1", "alignment": null } ] }
+            { "elements": [ { "id": "el-1", "type": "TitleArtist", "alignment": null } ] }
             """);
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal(ElementAlignment.Center, element.Alignment);
+        var title = Assert.IsType<TitleArtistConfig>(element);
+        Assert.Equal(ElementAlignment.Center, title.Alignment);
     }
 
     [Fact]
     public void SaveThenLoad_RoundTripsKaraokeElementFields()
     {
         var config = AppConfig.CreateDefault();
-        config.Elements.Add(new ElementConfig
+        config.Elements.Add(new KaraokeLineConfig
         {
             Id = "karaoke-1",
-            Type = ElementType.KaraokeLine,
             KaraokeColor = "#FFFF0000",
             KaraokeRemainingColor = "#FF00FF00",
+            KaraokeSweepDirection = KaraokeSweepDirection.RightToLeft,
             MaxWidth = 900,
             FontSize = 64,
         });
@@ -243,11 +282,13 @@ public sealed class ConfigStoreTests : IDisposable
         _store.Save(config);
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal(ElementType.KaraokeLine, element.Type);
-        Assert.Equal("#FFFF0000", element.KaraokeColor);
-        Assert.Equal("#FF00FF00", element.KaraokeRemainingColor);
-        Assert.Equal(900, element.MaxWidth);
-        Assert.Equal(64, element.FontSize);
+        var karaoke = Assert.IsType<KaraokeLineConfig>(element);
+        Assert.Equal(ElementType.KaraokeLine, karaoke.Kind);
+        Assert.Equal("#FFFF0000", karaoke.KaraokeColor);
+        Assert.Equal("#FF00FF00", karaoke.KaraokeRemainingColor);
+        Assert.Equal(KaraokeSweepDirection.RightToLeft, karaoke.KaraokeSweepDirection);
+        Assert.Equal(900, karaoke.MaxWidth);
+        Assert.Equal(64, karaoke.FontSize);
     }
 
     [Fact]
@@ -259,21 +300,37 @@ public sealed class ConfigStoreTests : IDisposable
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal(ElementConfig.DefaultKaraokeColor, element.KaraokeColor);
-        Assert.Equal(ElementConfig.DefaultKaraokeRemainingColor, element.KaraokeRemainingColor);
+        var karaoke = Assert.IsType<KaraokeLineConfig>(element);
+        Assert.Equal(KaraokeLineConfig.DefaultKaraokeColor, karaoke.KaraokeColor);
+        Assert.Equal(KaraokeLineConfig.DefaultKaraokeRemainingColor, karaoke.KaraokeRemainingColor);
+        Assert.Equal(KaraokeSweepDirection.FollowAlignment, karaoke.KaraokeSweepDirection);
     }
 
     [Fact]
     public void Load_WhenKaraokeColorsNull_FallsBackToDefaults()
     {
         File.WriteAllText(_store.Path, """
-            { "elements": [ { "id": "el-1", "karaokeColor": null, "karaokeRemainingColor": null } ] }
+            { "elements": [ { "id": "el-1", "type": "KaraokeLine", "karaokeColor": null, "karaokeRemainingColor": null } ] }
             """);
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal(ElementConfig.DefaultKaraokeColor, element.KaraokeColor);
-        Assert.Equal(ElementConfig.DefaultKaraokeRemainingColor, element.KaraokeRemainingColor);
+        var karaoke = Assert.IsType<KaraokeLineConfig>(element);
+        Assert.Equal(KaraokeLineConfig.DefaultKaraokeColor, karaoke.KaraokeColor);
+        Assert.Equal(KaraokeLineConfig.DefaultKaraokeRemainingColor, karaoke.KaraokeRemainingColor);
+    }
+
+    [Fact]
+    public void Load_WhenKaraokeSweepDirectionNull_FallsBackToFollowAlignment()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "KaraokeLine", "karaokeSweepDirection": null } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var karaoke = Assert.IsType<KaraokeLineConfig>(element);
+        Assert.Equal(KaraokeSweepDirection.FollowAlignment, karaoke.KaraokeSweepDirection);
     }
 
     [Fact]
@@ -322,5 +379,57 @@ public sealed class ConfigStoreTests : IDisposable
         File.WriteAllText(_store.Path, """{ "version": 1, "seeded": true, "elements": [] }""");
 
         Assert.Empty(_store.Load().Elements);
+    }
+
+    [Fact]
+    public void Load_LegacyFlatFile_DispatchesOnTypeFieldPosition()
+    {
+        File.WriteAllText(_store.Path, """
+            {
+              "elements": [ { "id": "el-1", "type": "VerticalLyrics", "lineSpacing": 20, "currentLineScale": 1.4 } ]
+            }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var lyrics = Assert.IsType<VerticalLyricsConfig>(element);
+        Assert.Equal("el-1", lyrics.Id);
+        Assert.Equal(20, lyrics.LineSpacing);
+        Assert.Equal(1.4, lyrics.CurrentLineScale);
+    }
+
+    [Fact]
+    public void Save_WritesOnlyTheConcreteTypesFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new CoverConfig { Id = "cover-1", Width = 220, Height = 220 });
+
+        _store.Save(config);
+        var json = File.ReadAllText(_store.Path);
+
+        Assert.Contains("\"type\": \"Cover\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"width\": 220", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"height\": 220", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("fontSize", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("karaokeColor", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("barWidth", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("lineSpacing", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Save_RoundTripsBaseFallbackElement()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Mystery", "x": 10 } ] }
+            """);
+        var loaded = _store.Load();
+
+        _store.Save(loaded);
+        var reloaded = _store.Load();
+
+        var element = Assert.Single(reloaded.Elements);
+        Assert.Equal(ElementType.Unknown, element.Kind);
+        Assert.Equal("el-1", element.Id);
+        Assert.Equal(10, element.X);
     }
 }

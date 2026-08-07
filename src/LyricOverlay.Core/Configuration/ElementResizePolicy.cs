@@ -75,53 +75,53 @@ public static class ElementResizePolicy
         var isLeft = corner is ResizeCorner.TopLeft or ResizeCorner.BottomLeft;
         var isTop = corner is ResizeCorner.TopLeft or ResizeCorner.TopRight;
 
-        switch (config.Type)
+        switch (config)
         {
-            case ElementType.Cover:
+            case CoverConfig cover:
             {
-                var baselineWidth = config.Width > 0 ? config.Width : ElementConfig.DefaultCoverSize;
-                var baselineHeight = config.Height > 0 ? config.Height : ElementConfig.DefaultCoverSize;
+                var baselineWidth = cover.Width > 0 ? cover.Width : CoverConfig.DefaultCoverSize;
+                var baselineHeight = cover.Height > 0 ? cover.Height : CoverConfig.DefaultCoverSize;
                 var width = MathUtils.Clamp(baselineWidth + deltaWidth, MinCoverSize, MaxCoverSize);
                 var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinCoverSize, MaxCoverSize);
-                config.Width = width;
-                config.Height = height;
+                cover.Width = width;
+                cover.Height = height;
                 return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
             }
 
-            case ElementType.Progress:
+            case ProgressConfig progress:
             {
-                var baseline = config.BarWidth;
+                var baseline = progress.BarWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinBarWidth, MaxBarWidth);
-                config.BarWidth = width;
+                progress.BarWidth = width;
                 return (isLeft ? baseline - width : 0, 0);
             }
 
-            case ElementType.VerticalLyrics:
+            case VerticalLyricsConfig lyrics:
             {
-                var baseline = config.MaxWidth;
+                var baseline = lyrics.MaxWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinMaxWidth, MaxMaxWidth);
-                config.MaxWidth = width;
+                lyrics.MaxWidth = width;
 
-                var baselineHeight = config.Height > 0 ? config.Height : ElementConfig.DefaultViewportHeight;
+                var baselineHeight = lyrics.Height > 0 ? lyrics.Height : VerticalLyricsConfig.DefaultViewportHeight;
                 var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinViewportHeight, MaxViewportHeight);
-                config.Height = height;
+                lyrics.Height = height;
                 return (isLeft ? baseline - width : 0, isTop ? baselineHeight - height : 0);
             }
 
-            case ElementType.KaraokeLine:
+            case KaraokeLineConfig karaoke:
             {
-                var baseline = config.MaxWidth;
+                var baseline = karaoke.MaxWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinMaxWidth, MaxMaxWidth);
-                config.MaxWidth = width;
-                return (isLeft ? baseline - width : 0, ScaleFontTopShift(config, deltaHeight, referenceHeight, isTop));
+                karaoke.MaxWidth = width;
+                return (isLeft ? baseline - width : 0, ScaleFontTopShift(karaoke, deltaHeight, referenceHeight, isTop));
             }
 
-            case ElementType.TitleArtist:
+            case TitleArtistConfig title:
             {
-                var baseline = config.Width > 0 ? config.Width : referenceWidth;
+                var baseline = title.Width > 0 ? title.Width : referenceWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinTitleWidth, MaxTitleWidth);
-                config.Width = width;
-                return (isLeft ? baseline - width : 0, ScaleFontTopShift(config, deltaHeight, referenceHeight, isTop));
+                title.Width = width;
+                return (isLeft ? baseline - width : 0, ScaleFontTopShift(title, deltaHeight, referenceHeight, isTop));
             }
 
             default:
@@ -134,7 +134,7 @@ public static class ElementResizePolicy
     /// must move so top corners keep the pointer on the region corner: the font delta in
     /// DIPs, so the region grows/falls with the text rather than staying put.
     /// </summary>
-    private static double ScaleFontTopShift(ElementConfig config, double deltaHeight, double referenceHeight, bool isTop)
+    private static double ScaleFontTopShift(TextElementConfig config, double deltaHeight, double referenceHeight, bool isTop)
     {
         var oldFont = config.FontSize;
         config.FontSize = ScaleFont(oldFont, deltaHeight, referenceHeight);

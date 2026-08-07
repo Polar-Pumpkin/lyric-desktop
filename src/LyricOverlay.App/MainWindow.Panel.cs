@@ -195,67 +195,72 @@ public partial class MainWindow
     private void SyncPanel(OverlayVisual visual)
     {
         _loadingPanel = true;
-        var type = visual.Config.Type;
-        var isLyrics = type == ElementType.VerticalLyrics;
-        var isKaraoke = type == ElementType.KaraokeLine;
-        var isCover = type == ElementType.Cover;
-        var isProgress = type == ElementType.Progress;
-        var isTitleArtist = type == ElementType.TitleArtist;
+        var config = visual.Config;
+        var isLyrics = config is VerticalLyricsConfig;
+        var isKaraoke = config is KaraokeLineConfig;
+        var isCover = config is CoverConfig;
+        var isProgress = config is ProgressConfig;
+        var isTitleArtist = config is TitleArtistConfig;
         SelectedElementLabel.Text = visual.DisplayName;
         AlignmentPanelSection.Visibility = isLyrics || isKaraoke || isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
         LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
         KaraokePanelSection.Visibility = isKaraoke ? Visibility.Visible : Visibility.Collapsed;
-        FontPanelSection.Visibility = isCover ? Visibility.Collapsed : Visibility.Visible;
+        FontPanelSection.Visibility = config is TextElementConfig ? Visibility.Visible : Visibility.Collapsed;
         CoverPanelSection.Visibility = isCover ? Visibility.Visible : Visibility.Collapsed;
         ProgressPanelSection.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
         TitlePanelSection.Visibility = isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
 
-        OpacitySlider.Value = visual.Config.Opacity;
-        VisibleCheck.IsChecked = visual.Config.Visible;
-        FontSizeSlider.Value = visual.Config.FontSize;
-        FontFamilyCombo.Text = visual.Config.FontFamily;
-        ChineseFontFamilyCombo.Text = visual.Config.ChineseFontFamily;
-        FontWeightCombo.SelectedIndex = Math.Max(0, Array.IndexOf(FontWeightValues, visual.Config.FontWeight));
-        ItalicCheck.IsChecked = visual.Config.FontStyle == "Italic";
-        FontColorBox.Text = visual.Config.FontColor;
-        UpdateColorSwatch(FontColorSwatch, visual.Config.FontColor);
+        OpacitySlider.Value = config.Opacity;
+        VisibleCheck.IsChecked = config.Visible;
+        if (config is TextElementConfig text)
+        {
+            FontSizeSlider.Value = text.FontSize;
+            FontFamilyCombo.Text = text.FontFamily;
+            ChineseFontFamilyCombo.Text = text.ChineseFontFamily;
+            FontWeightCombo.SelectedIndex = Math.Max(0, Array.IndexOf(FontWeightValues, text.FontWeight));
+            ItalicCheck.IsChecked = text.FontStyle == "Italic";
+            FontColorBox.Text = text.FontColor;
+            UpdateColorSwatch(FontColorSwatch, text.FontColor);
+        }
 
-        if (isLyrics)
+        if (config is AlignedTextElementConfig aligned)
         {
-            AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
-            LyricsHeightSlider.Value = visual.Config.Height > 0 ? visual.Config.Height : ElementConfig.DefaultViewportHeight;
+            AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, aligned.Alignment));
+        }
+
+        if (config is VerticalLyricsConfig lyrics)
+        {
+            LyricsHeightSlider.Value = lyrics.Height > 0 ? lyrics.Height : VerticalLyricsConfig.DefaultViewportHeight;
             LyricsHeightValueText.Text = $"{LyricsHeightSlider.Value:0}";
-            LineSpacingSlider.Value = visual.Config.LineSpacing;
-            MaxWidthSlider.Value = visual.Config.MaxWidth;
-            ShowTranslationCheck.IsChecked = visual.Config.ShowTranslation;
-            CurrentLineScaleSlider.Value = visual.Config.CurrentLineScale;
+            LineSpacingSlider.Value = lyrics.LineSpacing;
+            MaxWidthSlider.Value = lyrics.MaxWidth;
+            ShowTranslationCheck.IsChecked = lyrics.ShowTranslation;
+            CurrentLineScaleSlider.Value = lyrics.CurrentLineScale;
         }
-        else if (isKaraoke)
+        else if (config is KaraokeLineConfig karaoke)
         {
-            AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
-            KaraokeTransitionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeTransitionValues, visual.Config.KaraokeTransition));
-            KaraokeSweepDirectionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeSweepDirectionValues, visual.Config.KaraokeSweepDirection));
-            KaraokeColorBox.Text = visual.Config.KaraokeColor;
-            UpdateColorSwatch(KaraokeColorSwatch, visual.Config.KaraokeColor);
-            KaraokeRemainingColorBox.Text = visual.Config.KaraokeRemainingColor;
-            UpdateColorSwatch(KaraokeRemainingColorSwatch, visual.Config.KaraokeRemainingColor);
-            KaraokeMaxWidthSlider.Value = visual.Config.MaxWidth;
+            KaraokeTransitionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeTransitionValues, karaoke.KaraokeTransition));
+            KaraokeSweepDirectionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeSweepDirectionValues, karaoke.KaraokeSweepDirection));
+            KaraokeColorBox.Text = karaoke.KaraokeColor;
+            UpdateColorSwatch(KaraokeColorSwatch, karaoke.KaraokeColor);
+            KaraokeRemainingColorBox.Text = karaoke.KaraokeRemainingColor;
+            UpdateColorSwatch(KaraokeRemainingColorSwatch, karaoke.KaraokeRemainingColor);
+            KaraokeMaxWidthSlider.Value = karaoke.MaxWidth;
         }
-        else if (isTitleArtist)
+        else if (config is TitleArtistConfig title)
         {
-            AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
-            TitleWidthSlider.Value = visual.Config.Width > 0 ? visual.Config.Width : ElementConfig.DefaultTitleWidth;
+            TitleWidthSlider.Value = title.Width > 0 ? title.Width : TitleArtistConfig.DefaultTitleWidth;
             TitleWidthValueText.Text = $"{TitleWidthSlider.Value:0}";
         }
-        else if (isCover)
+        else if (config is CoverConfig cover)
         {
-            WidthSlider.Value = visual.Config.Width > 0 ? visual.Config.Width : CoverVisual.DefaultSize;
-            HeightSlider.Value = visual.Config.Height > 0 ? visual.Config.Height : CoverVisual.DefaultSize;
+            WidthSlider.Value = cover.Width > 0 ? cover.Width : CoverConfig.DefaultCoverSize;
+            HeightSlider.Value = cover.Height > 0 ? cover.Height : CoverConfig.DefaultCoverSize;
         }
-        else if (isProgress)
+        else if (config is ProgressConfig progress)
         {
-            ShowProgressBarCheck.IsChecked = visual.Config.ShowProgressBar;
-            BarWidthSlider.Value = visual.Config.BarWidth;
+            ShowProgressBarCheck.IsChecked = progress.ShowProgressBar;
+            BarWidthSlider.Value = progress.BarWidth;
         }
 
         _loadingPanel = false;
@@ -272,6 +277,21 @@ public partial class MainWindow
         }
 
         apply(selected);
+        selected.ApplyConfig();
+        SaveConfig();
+        return true;
+    }
+
+    /// <summary>Typed variant: the mutation only runs when the selected element's config is a <typeparamref name="TConfig"/>.</summary>
+    private bool CommitSelectedConfig<TConfig>(Action<TConfig> apply) where TConfig : ElementConfig
+    {
+        var selected = _selected;
+        if (_loadingPanel || selected is null || selected.Config is not TConfig typed)
+        {
+            return false;
+        }
+
+        apply(typed);
         selected.ApplyConfig();
         SaveConfig();
         return true;
@@ -301,9 +321,9 @@ public partial class MainWindow
         });
 
     private void FontSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<TextElementConfig>(config =>
         {
-            selected.Config.FontSize = FontSizeSlider.Value;
+            config.FontSize = FontSizeSlider.Value;
             FontSizeValueText.Text = $"{FontSizeSlider.Value:0}";
         });
 
@@ -326,10 +346,7 @@ public partial class MainWindow
             return;
         }
 
-        CommitSelectedConfig(selected =>
-        {
-            selected.Config.FontFamily = name;
-        });
+        CommitSelectedConfig<TextElementConfig>(config => config.FontFamily = name);
     }
 
     private void ChineseFontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => CommitChineseFontFamily();
@@ -346,7 +363,7 @@ public partial class MainWindow
     private void CommitChineseFontFamily()
     {
         var name = ChineseFontFamilyCombo.Text?.Trim() ?? "";
-        CommitSelectedConfig(selected => selected.Config.ChineseFontFamily = name);
+        CommitSelectedConfig<TextElementConfig>(config => config.ChineseFontFamily = name);
     }
 
     private void FontWeightCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -357,7 +374,7 @@ public partial class MainWindow
         }
 
         var value = FontWeightValues[FontWeightCombo.SelectedIndex];
-        CommitSelectedConfig(selected => selected.Config.FontWeight = value);
+        CommitSelectedConfig<TextElementConfig>(config => config.FontWeight = value);
     }
 
     private void ItalicCheck_Checked(object sender, RoutedEventArgs e) => CommitItalic();
@@ -365,8 +382,8 @@ public partial class MainWindow
     private void ItalicCheck_Unchecked(object sender, RoutedEventArgs e) => CommitItalic();
 
     private void CommitItalic()
-        => CommitSelectedConfig(selected =>
-            selected.Config.FontStyle = ItalicCheck.IsChecked == true ? "Italic" : "Normal");
+        => CommitSelectedConfig<TextElementConfig>(config =>
+            config.FontStyle = ItalicCheck.IsChecked == true ? "Italic" : "Normal");
 
     private void PresetPositionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -396,18 +413,18 @@ public partial class MainWindow
         var value = FontColorBox.Text?.Trim();
         if (!OverlayVisual.TryParseColor(value, out _))
         {
-            if (_selected is not null)
+            if (_selected?.Config is TextElementConfig text)
             {
-                FontColorBox.Text = _selected.Config.FontColor;
+                FontColorBox.Text = text.FontColor;
             }
 
             return;
         }
 
         var color = value!;
-        CommitSelectedConfig(selected =>
+        CommitSelectedConfig<TextElementConfig>(config =>
         {
-            selected.Config.FontColor = color;
+            config.FontColor = color;
             UpdateColorSwatch(FontColorSwatch, color);
         });
     }
@@ -432,7 +449,7 @@ public partial class MainWindow
     private void KaraokeColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitKaraokeColor();
 
     private void CommitKaraokeColor()
-        => CommitColorBox(KaraokeColorBox, KaraokeColorSwatch,
+        => CommitColorBox<KaraokeLineConfig>(KaraokeColorBox, KaraokeColorSwatch,
             config => config.KaraokeColor, (config, color) => config.KaraokeColor = color);
 
     private void KaraokeRemainingColorBox_KeyDown(object sender, KeyEventArgs e)
@@ -447,32 +464,32 @@ public partial class MainWindow
     private void KaraokeRemainingColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitKaraokeRemainingColor();
 
     private void CommitKaraokeRemainingColor()
-        => CommitColorBox(KaraokeRemainingColorBox, KaraokeRemainingColorSwatch,
+        => CommitColorBox<KaraokeLineConfig>(KaraokeRemainingColorBox, KaraokeRemainingColorSwatch,
             config => config.KaraokeRemainingColor, (config, color) => config.KaraokeRemainingColor = color);
 
     /// <summary>
     /// Shared color-box commit: parses the box text, reverts to the current value when
     /// invalid, otherwise commits the color to the element config and updates its swatch.
     /// </summary>
-    private void CommitColorBox(
+    private void CommitColorBox<TConfig>(
         TextBox box, Border swatch,
-        Func<ElementConfig, string> get, Action<ElementConfig, string> set)
+        Func<TConfig, string> get, Action<TConfig, string> set) where TConfig : ElementConfig
     {
         var value = box.Text?.Trim();
         if (!OverlayVisual.TryParseColor(value, out _))
         {
-            if (_selected is not null)
+            if (_selected?.Config is TConfig config)
             {
-                box.Text = get(_selected.Config);
+                box.Text = get(config);
             }
 
             return;
         }
 
         var color = value!;
-        CommitSelectedConfig(selected =>
+        CommitSelectedConfig<TConfig>(config =>
         {
-            set(selected.Config, color);
+            set(config, color);
             UpdateColorSwatch(swatch, color);
         });
     }
@@ -488,7 +505,7 @@ public partial class MainWindow
         }
 
         var value = KaraokeTransitionValues[KaraokeTransitionCombo.SelectedIndex];
-        CommitSelectedConfig(selected => selected.Config.KaraokeTransition = value);
+        CommitSelectedConfig<KaraokeLineConfig>(config => config.KaraokeTransition = value);
     }
 
     private void KaraokeSweepDirectionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -499,7 +516,7 @@ public partial class MainWindow
         }
 
         var value = KaraokeSweepDirectionValues[KaraokeSweepDirectionCombo.SelectedIndex];
-        CommitSelectedConfig(selected => selected.Config.KaraokeSweepDirection = value);
+        CommitSelectedConfig<KaraokeLineConfig>(config => config.KaraokeSweepDirection = value);
     }
 
     private void MaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -507,30 +524,30 @@ public partial class MainWindow
 
     /// <summary>Shared max-width commit for the vertical lyrics and karaoke sliders.</summary>
     private void CommitMaxWidthValue(Slider slider, TextBlock valueText)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<LyricsElementConfig>(config =>
         {
-            selected.Config.MaxWidth = slider.Value;
+            config.MaxWidth = slider.Value;
             valueText.Text = $"{slider.Value:0}";
         });
 
     private void LineSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<VerticalLyricsConfig>(config =>
         {
-            selected.Config.LineSpacing = LineSpacingSlider.Value;
+            config.LineSpacing = LineSpacingSlider.Value;
             LineSpacingValueText.Text = $"{LineSpacingSlider.Value:0}";
         });
 
     private void LyricsHeightSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<VerticalLyricsConfig>(config =>
         {
-            selected.Config.Height = LyricsHeightSlider.Value;
+            config.Height = LyricsHeightSlider.Value;
             LyricsHeightValueText.Text = $"{LyricsHeightSlider.Value:0}";
         });
 
     private void TitleWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<TitleArtistConfig>(config =>
         {
-            selected.Config.Width = TitleWidthSlider.Value;
+            config.Width = TitleWidthSlider.Value;
             TitleWidthValueText.Text = $"{TitleWidthSlider.Value:0}";
         });
 
@@ -542,7 +559,7 @@ public partial class MainWindow
         }
 
         var value = AlignmentValues[AlignmentCombo.SelectedIndex];
-        CommitSelectedConfig(selected => selected.Config.Alignment = value);
+        CommitSelectedConfig<AlignedTextElementConfig>(config => config.Alignment = value);
     }
 
     private void ShowTranslationCheck_Checked(object sender, RoutedEventArgs e) => CommitShowTranslation();
@@ -550,26 +567,26 @@ public partial class MainWindow
     private void ShowTranslationCheck_Unchecked(object sender, RoutedEventArgs e) => CommitShowTranslation();
 
     private void CommitShowTranslation()
-        => CommitSelectedConfig(selected => selected.Config.ShowTranslation = ShowTranslationCheck.IsChecked == true);
+        => CommitSelectedConfig<LyricsElementConfig>(config => config.ShowTranslation = ShowTranslationCheck.IsChecked == true);
 
     private void CurrentLineScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<VerticalLyricsConfig>(config =>
         {
-            selected.Config.CurrentLineScale = CurrentLineScaleSlider.Value;
+            config.CurrentLineScale = CurrentLineScaleSlider.Value;
             CurrentLineScaleValueText.Text = $"{CurrentLineScaleSlider.Value:0.00}";
         });
 
     private void WidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<CoverConfig>(config =>
         {
-            selected.Config.Width = WidthSlider.Value;
+            config.Width = WidthSlider.Value;
             WidthValueText.Text = $"{WidthSlider.Value:0}";
         });
 
     private void HeightSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<CoverConfig>(config =>
         {
-            selected.Config.Height = HeightSlider.Value;
+            config.Height = HeightSlider.Value;
             HeightValueText.Text = $"{HeightSlider.Value:0}";
         });
 
@@ -578,12 +595,12 @@ public partial class MainWindow
     private void ShowProgressBarCheck_Unchecked(object sender, RoutedEventArgs e) => CommitShowProgressBar();
 
     private void CommitShowProgressBar()
-        => CommitSelectedConfig(selected => selected.Config.ShowProgressBar = ShowProgressBarCheck.IsChecked == true);
+        => CommitSelectedConfig<ProgressConfig>(config => config.ShowProgressBar = ShowProgressBarCheck.IsChecked == true);
 
     private void BarWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => CommitSelectedConfig(selected =>
+        => CommitSelectedConfig<ProgressConfig>(config =>
         {
-            selected.Config.BarWidth = BarWidthSlider.Value;
+            config.BarWidth = BarWidthSlider.Value;
             BarWidthValueText.Text = $"{BarWidthSlider.Value:0}";
         });
 

@@ -206,7 +206,7 @@ public partial class MainWindow : Window
 
         foreach (var type in ElementTypeRegistry.All)
         {
-            if (_config.Elements.Any(element => element.Type == type))
+            if (_config.Elements.Any(element => element.Kind == type))
             {
                 continue;
             }
@@ -295,13 +295,13 @@ public partial class MainWindow : Window
         OverlayCanvas.Children.Remove(visual.Root);
     }
 
-    private OverlayVisual? CreateVisual(ElementConfig element) => element.Type switch
+    private OverlayVisual? CreateVisual(ElementConfig element) => element switch
     {
-        ElementType.TitleArtist => new TitleArtistVisual(element, OverlayCanvas, SaveConfig),
-        ElementType.VerticalLyrics => new VerticalLyricsVisual(element, OverlayCanvas, SaveConfig),
-        ElementType.KaraokeLine => new KaraokeLineVisual(element, OverlayCanvas, SaveConfig),
-        ElementType.Cover => new CoverVisual(element, OverlayCanvas, SaveConfig, _coverCache),
-        ElementType.Progress => new ProgressVisual(element, OverlayCanvas, SaveConfig),
+        TitleArtistConfig title => new TitleArtistVisual(title, OverlayCanvas, SaveConfig),
+        VerticalLyricsConfig lyrics => new VerticalLyricsVisual(lyrics, OverlayCanvas, SaveConfig),
+        KaraokeLineConfig karaoke => new KaraokeLineVisual(karaoke, OverlayCanvas, SaveConfig),
+        CoverConfig cover => new CoverVisual(cover, OverlayCanvas, SaveConfig, _coverCache),
+        ProgressConfig progress => new ProgressVisual(progress, OverlayCanvas, SaveConfig),
         _ => null,
     };
 

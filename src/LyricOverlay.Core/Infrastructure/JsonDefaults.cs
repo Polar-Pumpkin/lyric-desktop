@@ -10,6 +10,10 @@ internal static class JsonDefaults
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-        Converters = { new NullTolerantEnumConverterFactory() },
+        Converters =
+        {
+            new NullTolerantEnumConverterFactory(),
+            new ElementConfigConverter(),
+        },
     };
 }

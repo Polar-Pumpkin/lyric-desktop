@@ -10,11 +10,11 @@ namespace LyricOverlay.App;
 /// Title + artist stacked text element. Both lines share the element's alignment, applied
 /// within a text region whose width is Config.Width (0 means the region hugs the text).
 /// </summary>
-public sealed class TitleArtistVisual : OverlayVisual
+public sealed class TitleArtistVisual : OverlayVisual<TitleArtistConfig>
 {
     private readonly StackPanel _contentStack;
 
-    public TitleArtistVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
+    public TitleArtistVisual(TitleArtistConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
         TitleText = new TextBlock

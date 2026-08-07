@@ -10,14 +10,15 @@ namespace LyricOverlay.App;
 /// holds the loaded document, the content-availability rule, and the global translation
 /// setting that gates translations across all lyrics elements.
 /// </summary>
-public abstract class LyricsVisualBase : OverlayVisual
+public abstract class LyricsVisualBase<TConfig> : OverlayVisual<TConfig>
+    where TConfig : LyricsElementConfig
 {
     protected const double TranslationFontScale = 0.55;
 
     private LyricsDocument? _document;
     private bool _globalShowTranslation = true;
 
-    protected LyricsVisualBase(ElementConfig config, Canvas canvas, Action onLayoutChanged)
+    protected LyricsVisualBase(TConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
     }

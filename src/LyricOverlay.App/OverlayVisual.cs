@@ -68,13 +68,16 @@ public abstract class OverlayVisual
     /// </summary>
     public virtual bool PositionAnchorsToAlignment => false;
 
-    /// <summary>Anchor position as a fraction of the element width: 0 = left edge, 1 = right edge, 0.5 = center.</summary>
-    public double AnchorFraction => Config.Alignment switch
-    {
-        ElementAlignment.Left => 0,
-        ElementAlignment.Right => 1,
-        _ => 0.5,
-    };
+    /// <summary>Anchor position as a fraction of the element width: 0 = left edge, 1 = right edge, 0.5 = center.
+    /// Only aligned text elements have a configurable alignment; everything else anchors by center.</summary>
+    public double AnchorFraction => Config is AlignedTextElementConfig text
+        ? text.Alignment switch
+        {
+            ElementAlignment.Left => 0,
+            ElementAlignment.Right => 1,
+            _ => 0.5,
+        }
+        : 0.5;
 
     /// <summary>
     /// Provides the other elements a drag may snap and align to; wired by the host window.
@@ -151,7 +154,7 @@ public abstract class OverlayVisual
     }
 
     /// <summary>Builds the element's font with its Western font first and the Chinese font as fallback.</summary>
-    protected static FontFamily BuildFontFamily(ElementConfig config)
+    protected static FontFamily BuildFontFamily(TextElementConfig config)
     {
         var chinese = string.IsNullOrWhiteSpace(config.ChineseFontFamily)
             ? null
@@ -164,7 +167,7 @@ public abstract class OverlayVisual
         return new FontFamily($"{config.FontFamily}, {chinese}");
     }
 
-    protected static FontWeight BuildFontWeight(ElementConfig config) => config.FontWeight switch
+    protected static FontWeight BuildFontWeight(TextElementConfig config) => config.FontWeight switch
     {
         "Light" => FontWeights.Light,
         "SemiBold" => FontWeights.SemiBold,
@@ -172,7 +175,7 @@ public abstract class OverlayVisual
         _ => FontWeights.Normal,
     };
 
-    protected static FontStyle BuildFontStyle(ElementConfig config) =>
+    protected static FontStyle BuildFontStyle(TextElementConfig config) =>
         config.FontStyle == "Italic" ? FontStyles.Italic : FontStyles.Normal;
 
     /// <summary>Refreshes whether the element is shown, based on host state and own content.</summary>
@@ -557,4 +560,21 @@ public abstract class OverlayVisual
             return false;
         }
     }
+}
+
+/// <summary>
+/// Typed overlay visual base: exposes <see cref="Config"/> as the concrete config type
+/// so element code reads its own parameters without casts. The plain <see cref="OverlayVisual"/>
+/// base keeps the shared interaction logic and the untyped <see cref="OverlayVisual.Config"/>.
+/// </summary>
+public abstract class OverlayVisual<TConfig> : OverlayVisual
+    where TConfig : ElementConfig
+{
+    protected OverlayVisual(TConfig config, Canvas canvas, Action onLayoutChanged)
+        : base(config, canvas, onLayoutChanged)
+    {
+    }
+
+    /// <summary>This element's config, typed as the concrete config class.</summary>
+    public new TConfig Config => (TConfig)base.Config;
 }

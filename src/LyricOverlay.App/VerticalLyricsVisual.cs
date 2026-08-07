@@ -16,7 +16,7 @@ namespace LyricOverlay.App;
 /// while animating. Slot heights are reserved at the current-line scale, so positions and the
 /// scroll offset stay stable during the transition — no re-measure, no flicker.
 /// </summary>
-public sealed class VerticalLyricsVisual : LyricsVisualBase
+public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig>
 {
     private const int SlotsBeforeAndAfter = 8;
     private const double InactiveOpacity = 0.35;
@@ -37,7 +37,7 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
     private int _windowStart;
     private double _totalHeight;
 
-    public VerticalLyricsVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
+    public VerticalLyricsVisual(VerticalLyricsConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
         var slotCount = SlotsBeforeAndAfter * 2 + 1;
@@ -74,7 +74,7 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
     private Border Viewport { get; }
 
     /// <summary>Visible height of the lyrics viewport, in DIPs (configurable via Config.Height).</summary>
-    private double ViewportHeight => Config.Height > 0 ? Config.Height : ElementConfig.DefaultViewportHeight;
+    private double ViewportHeight => Config.Height > 0 ? Config.Height : VerticalLyricsConfig.DefaultViewportHeight;
 
     public override string DisplayName => $"多行歌词（{Config.Id}）";
 

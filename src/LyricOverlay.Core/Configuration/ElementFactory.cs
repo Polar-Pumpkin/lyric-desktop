@@ -63,36 +63,31 @@ public static class ElementFactory
 
     private static ElementConfig? AnchorFor(ElementType type, double boundsWidth, double boundsHeight) => type switch
     {
-        ElementType.Cover => new ElementConfig
+        ElementType.Cover => new CoverConfig
         {
-            Type = ElementType.Cover,
-            Width = ElementConfig.DefaultCoverSize,
-            Height = ElementConfig.DefaultCoverSize,
-            X = boundsWidth - ElementConfig.DefaultCoverSize - 40,
+            Width = CoverConfig.DefaultCoverSize,
+            Height = CoverConfig.DefaultCoverSize,
+            X = boundsWidth - CoverConfig.DefaultCoverSize - 40,
             Y = 40,
         },
-        ElementType.TitleArtist => new ElementConfig
+        ElementType.TitleArtist => new TitleArtistConfig
         {
-            Type = ElementType.TitleArtist,
-            Width = ElementConfig.DefaultTitleWidth,
+            Width = TitleArtistConfig.DefaultTitleWidth,
             X = boundsWidth / 2,
             Y = boundsHeight * 0.72,
         },
-        ElementType.Progress => new ElementConfig
+        ElementType.Progress => new ProgressConfig
         {
-            Type = ElementType.Progress,
-            X = boundsWidth / 2 - ElementConfig.DefaultBarWidth / 2,
+            X = boundsWidth / 2 - ProgressConfig.DefaultBarWidth / 2,
             Y = boundsHeight * 0.82,
         },
-        ElementType.VerticalLyrics => new ElementConfig
+        ElementType.VerticalLyrics => new VerticalLyricsConfig
         {
-            Type = ElementType.VerticalLyrics,
-            X = boundsWidth / 2 - ElementConfig.DefaultMaxWidth / 2,
+            X = boundsWidth / 2 - LyricsElementConfig.DefaultMaxWidth / 2,
             Y = boundsHeight * 0.42,
         },
-        ElementType.KaraokeLine => new ElementConfig
+        ElementType.KaraokeLine => new KaraokeLineConfig
         {
-            Type = ElementType.KaraokeLine,
             X = boundsWidth / 2,
             Y = boundsHeight * 0.58,
         },

@@ -19,7 +19,7 @@ namespace LyricOverlay.App;
 /// slide up, or slide left), eased per frame on the whole stack so the sweep and translation
 /// move together.
 /// </summary>
-public sealed class KaraokeLineVisual : LyricsVisualBase
+public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
 {
     private const double TransitionEasePerFrame = 0.2;
     private const double TransitionSettleEpsilon = 0.002;
@@ -37,7 +37,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
     private double _transitionOpacity = 1.0;
     private double _transitionOffset;
 
-    public KaraokeLineVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
+    public KaraokeLineVisual(KaraokeLineConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
         _lineText = new TextBlock

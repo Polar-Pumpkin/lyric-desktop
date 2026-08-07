@@ -19,11 +19,12 @@ public sealed class ElementFactoryTests
         var element = ElementFactory.CreateElement(ElementType.Cover, Array.Empty<string>(), 1920, 1080);
 
         Assert.NotNull(element);
-        Assert.Equal("cover-1", element!.Id);
-        Assert.Equal(ElementConfig.DefaultCoverSize, element.Width);
-        Assert.Equal(ElementConfig.DefaultCoverSize, element.Height);
-        Assert.Equal(1920 - ElementConfig.DefaultCoverSize - 40, element.X, 4);
-        Assert.Equal(40, element.Y, 4);
+        var cover = Assert.IsType<CoverConfig>(element);
+        Assert.Equal("cover-1", cover.Id);
+        Assert.Equal(CoverConfig.DefaultCoverSize, cover.Width);
+        Assert.Equal(CoverConfig.DefaultCoverSize, cover.Height);
+        Assert.Equal(1920 - CoverConfig.DefaultCoverSize - 40, cover.X, 4);
+        Assert.Equal(40, cover.Y, 4);
     }
 
     [Fact]
@@ -63,7 +64,7 @@ public sealed class ElementFactoryTests
             var element = ElementFactory.CreateElement(type, Array.Empty<string>(), 1920, 1080);
 
             Assert.NotNull(element);
-            Assert.Equal(type, element!.Type);
+            Assert.Equal(type, element!.Kind);
         }
     }
 }

@@ -40,10 +40,17 @@ public sealed class ConfigStore
         config.Elements ??= new List<ElementConfig>();
         foreach (var element in config.Elements)
         {
-            element.FontFamily ??= ElementConfig.DefaultFontFamily;
-            element.FontColor ??= ElementConfig.DefaultFontColor;
-            element.KaraokeColor ??= ElementConfig.DefaultKaraokeColor;
-            element.KaraokeRemainingColor ??= ElementConfig.DefaultKaraokeRemainingColor;
+            if (element is TextElementConfig text)
+            {
+                text.FontFamily ??= TextElementConfig.DefaultFontFamily;
+                text.FontColor ??= TextElementConfig.DefaultFontColor;
+            }
+
+            if (element is KaraokeLineConfig karaoke)
+            {
+                karaoke.KaraokeColor ??= KaraokeLineConfig.DefaultKaraokeColor;
+                karaoke.KaraokeRemainingColor ??= KaraokeLineConfig.DefaultKaraokeRemainingColor;
+            }
         }
 
         config.TargetDisplayDeviceName ??= "";

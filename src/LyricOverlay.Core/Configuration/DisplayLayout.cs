@@ -46,7 +46,9 @@ public static class DisplayLayout
     }
 
     /// <summary>Migrates every element's position from one display bounds to another
-    /// (see <see cref="MigratePosition"/>).</summary>
+    /// (see <see cref="MigratePosition"/>). Each element's configured size (see
+    /// <see cref="ElementConfig.SizeHint"/>) keeps it on-screen; content-driven sizes
+    /// impose no constraint.</summary>
     public static void MigrateElements(
         IEnumerable<ElementConfig> elements,
         double oldWidth, double oldHeight, double newWidth, double newHeight)
@@ -54,7 +56,7 @@ public static class DisplayLayout
         foreach (var element in elements)
         {
             var (x, y) = MigratePosition(
-                element.X, element.Y, element.Width, element.Height,
+                element.X, element.Y, element.SizeHint.Width, element.SizeHint.Height,
                 oldWidth, oldHeight, newWidth, newHeight);
             element.X = x;
             element.Y = y;

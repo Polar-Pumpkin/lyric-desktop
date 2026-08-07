@@ -12,7 +12,7 @@ namespace LyricOverlay.App;
 /// frame from the extrapolated playback position, so the ratio corrects immediately after a
 /// seek and freezes on pause.
 /// </summary>
-public sealed class ProgressVisual : OverlayVisual
+public sealed class ProgressVisual : OverlayVisual<ProgressConfig>
 {
     private const double BarHeight = 4;
     private const double TrackAlpha = 0.18;
@@ -22,7 +22,7 @@ public sealed class ProgressVisual : OverlayVisual
     private readonly Border _barTrack;
     private readonly Border _barFill;
 
-    public ProgressVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
+    public ProgressVisual(ProgressConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
         _timeText = new TextBlock
