@@ -127,6 +127,10 @@ public sealed class ProgressVisual : OverlayVisual<ProgressConfig>
         _ringBox.Width = diameter;
         _ringBox.Height = diameter;
         _ringCenterText.MaxWidth = Math.Max(0, diameter - 2 * thickness - 12);
+        _ringTrack.Width = diameter;
+        _ringTrack.Height = diameter;
+        _ringFill.Width = diameter;
+        _ringFill.Height = diameter;
         _ringTrack.StrokeThickness = thickness;
         _ringFill.StrokeThickness = thickness;
         _ringTrack.Stroke = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
@@ -221,6 +225,12 @@ public sealed class ProgressVisual : OverlayVisual<ProgressConfig>
         TextTrimming = TextTrimming.CharacterEllipsis,
     };
 
+    /// <summary>
+    /// Ring stroke path. Its Width/Height are pinned to the ring diameter in
+    /// <see cref="ApplyConfig"/> so the layout slot always equals the ring box: a path with
+    /// no explicit size is sized to its geometry's bounds, so a partial arc would be centered
+    /// with a shifted origin and drift away from the track as its bounds shrink.
+    /// </summary>
     private static Path NewRingPath() => new()
     {
         StrokeStartLineCap = PenLineCap.Round,
