@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using LyricOverlay.Core.Infrastructure;
 
 namespace LyricOverlay.Core.Lyrics;
 
@@ -30,13 +30,6 @@ public sealed record CachedLyric
 /// </summary>
 public sealed class LyricCache
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 
     private readonly string _directory;
@@ -78,7 +71,7 @@ public sealed class LyricCache
         try
         {
             var json = File.ReadAllText(path);
-            var entry = JsonSerializer.Deserialize<CachedLyric>(json, JsonOptions);
+            var entry = JsonSerializer.Deserialize<CachedLyric>(json, JsonDefaults.Options);
             if (entry is null || string.IsNullOrEmpty(entry.TrackId))
             {
                 return null;
@@ -94,11 +87,8 @@ public sealed class LyricCache
 
     private static void Write(string path, CachedLyric entry)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var json = JsonSerializer.Serialize(entry, JsonOptions);
-        var tempPath = path + ".tmp";
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, path, overwrite: true);
+        var json = JsonSerializer.Serialize(entry, JsonDefaults.Options);
+        AtomicFileWriter.Write(path, json);
     }
 
     private static string FilePathFor(string directory, string trackId)

@@ -17,7 +17,6 @@ public sealed class ProgressVisual : OverlayVisual
     private const double BarHeight = 4;
     private const double TrackAlpha = 0.18;
     private const double FillStartAlpha = 0.45;
-    private const double MinBarWidth = 20;
 
     private readonly TextBlock _timeText;
     private readonly Border _barTrack;
@@ -75,7 +74,7 @@ public sealed class ProgressVisual : OverlayVisual
         _timeText.FontSize = Config.FontSize;
         _timeText.Foreground = ParseColor(Config.FontColor);
 
-        var width = Math.Max(Config.BarWidth, MinBarWidth);
+        var width = Math.Max(Config.BarWidth, ElementResizePolicy.MinBarWidth);
         _barTrack.Width = width;
         _barTrack.Background = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
         _barFill.Background = new LinearGradientBrush(

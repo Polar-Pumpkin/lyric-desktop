@@ -37,7 +37,7 @@ public sealed class ConfigStoreTests : IDisposable
         config.Elements.Add(new ElementConfig
         {
             Id = "el-1",
-            Type = "TitleArtist",
+            Type = ElementType.TitleArtist,
             Visible = false,
             X = 123.5,
             Y = 456.25,
@@ -53,7 +53,7 @@ public sealed class ConfigStoreTests : IDisposable
         Assert.Equal(config.Version, loaded.Version);
         var element = Assert.Single(loaded.Elements);
         Assert.Equal("el-1", element.Id);
-        Assert.Equal("TitleArtist", element.Type);
+        Assert.Equal(ElementType.TitleArtist, element.Type);
         Assert.False(element.Visible);
         Assert.Equal(123.5, element.X);
         Assert.Equal(456.25, element.Y);
@@ -91,7 +91,7 @@ public sealed class ConfigStoreTests : IDisposable
 
         var element = Assert.Single(config.Elements);
         Assert.Equal("el-1", element.Id);
-        Assert.Equal("TitleArtist", element.Type);
+        Assert.Equal(ElementType.TitleArtist, element.Type);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class ConfigStoreTests : IDisposable
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal("TitleArtist", element.Type);
+        Assert.Equal(ElementType.TitleArtist, element.Type);
         Assert.True(element.Visible);
         Assert.Equal(1.0, element.Opacity);
         Assert.Equal(28, element.FontSize);
@@ -146,9 +146,9 @@ public sealed class ConfigStoreTests : IDisposable
         config.Elements.Add(new ElementConfig
         {
             Id = "lyrics-1",
-            Type = "VerticalLyrics",
+            Type = ElementType.VerticalLyrics,
             LineSpacing = 22,
-            Alignment = "Right",
+            Alignment = ElementAlignment.Right,
             MaxWidth = 1200,
             ShowTranslation = false,
             CurrentLineScale = 1.3,
@@ -157,9 +157,9 @@ public sealed class ConfigStoreTests : IDisposable
         _store.Save(config);
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal("VerticalLyrics", element.Type);
+        Assert.Equal(ElementType.VerticalLyrics, element.Type);
         Assert.Equal(22, element.LineSpacing);
-        Assert.Equal("Right", element.Alignment);
+        Assert.Equal(ElementAlignment.Right, element.Alignment);
         Assert.Equal(1200, element.MaxWidth);
         Assert.False(element.ShowTranslation);
         Assert.Equal(1.3, element.CurrentLineScale);
@@ -172,14 +172,14 @@ public sealed class ConfigStoreTests : IDisposable
         config.Elements.Add(new ElementConfig
         {
             Id = "cover-1",
-            Type = "Cover",
+            Type = ElementType.Cover,
             Width = 320,
             Height = 240,
         });
         config.Elements.Add(new ElementConfig
         {
             Id = "progress-1",
-            Type = "Progress",
+            Type = ElementType.Progress,
             ShowProgressBar = false,
             BarWidth = 600,
         });
@@ -189,12 +189,12 @@ public sealed class ConfigStoreTests : IDisposable
 
         Assert.Equal(2, loaded.Elements.Count);
         var cover = loaded.Elements[0];
-        Assert.Equal("Cover", cover.Type);
+        Assert.Equal(ElementType.Cover, cover.Type);
         Assert.Equal(320, cover.Width);
         Assert.Equal(240, cover.Height);
 
         var progress = loaded.Elements[1];
-        Assert.Equal("Progress", progress.Type);
+        Assert.Equal(ElementType.Progress, progress.Type);
         Assert.False(progress.ShowProgressBar);
         Assert.Equal(600, progress.BarWidth);
     }
@@ -223,7 +223,7 @@ public sealed class ConfigStoreTests : IDisposable
 
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal("Center", element.Alignment);
+        Assert.Equal(ElementAlignment.Center, element.Alignment);
     }
 
     [Fact]
@@ -233,7 +233,7 @@ public sealed class ConfigStoreTests : IDisposable
         config.Elements.Add(new ElementConfig
         {
             Id = "karaoke-1",
-            Type = "KaraokeLine",
+            Type = ElementType.KaraokeLine,
             KaraokeColor = "#FFFF0000",
             KaraokeRemainingColor = "#FF00FF00",
             MaxWidth = 900,
@@ -243,7 +243,7 @@ public sealed class ConfigStoreTests : IDisposable
         _store.Save(config);
         var element = Assert.Single(_store.Load().Elements);
 
-        Assert.Equal("KaraokeLine", element.Type);
+        Assert.Equal(ElementType.KaraokeLine, element.Type);
         Assert.Equal("#FFFF0000", element.KaraokeColor);
         Assert.Equal("#FF00FF00", element.KaraokeRemainingColor);
         Assert.Equal(900, element.MaxWidth);

@@ -1,5 +1,5 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
+using LyricOverlay.Core.Infrastructure;
 
 namespace LyricOverlay.Core.Configuration;
 
@@ -9,13 +9,6 @@ namespace LyricOverlay.Core.Configuration;
 /// </summary>
 public sealed class ConfigStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
-
     private readonly string _path;
 
     public ConfigStore(string path) => _path = path;
@@ -32,7 +25,7 @@ public sealed class ConfigStore
         try
         {
             var json = File.ReadAllText(_path);
-            var config = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? AppConfig.CreateDefault();
+            var config = JsonSerializer.Deserialize<AppConfig>(json, JsonDefaults.Options) ?? AppConfig.CreateDefault();
             Normalize(config);
             return config;
         }
@@ -49,7 +42,6 @@ public sealed class ConfigStore
         {
             element.FontFamily ??= ElementConfig.DefaultFontFamily;
             element.FontColor ??= ElementConfig.DefaultFontColor;
-            element.Alignment ??= ElementConfig.DefaultAlignment;
             element.KaraokeColor ??= ElementConfig.DefaultKaraokeColor;
             element.KaraokeRemainingColor ??= ElementConfig.DefaultKaraokeRemainingColor;
         }
@@ -59,15 +51,7 @@ public sealed class ConfigStore
 
     public void Save(AppConfig config)
     {
-        var directory = System.IO.Path.GetDirectoryName(_path);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
-
-        var json = JsonSerializer.Serialize(config, JsonOptions);
-        var tempPath = _path + ".tmp";
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, _path, overwrite: true);
+        var json = JsonSerializer.Serialize(config, JsonDefaults.Options);
+        AtomicFileWriter.Write(_path, json);
     }
 }

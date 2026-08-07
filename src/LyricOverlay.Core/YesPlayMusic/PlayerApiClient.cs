@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using LyricOverlay.Core.Infrastructure;
 
 namespace LyricOverlay.Core.YesPlayMusic;
 
@@ -7,7 +8,8 @@ namespace LyricOverlay.Core.YesPlayMusic;
 /// Client for the YesPlayMusic local API (<c>GET /player</c> on
 /// <see cref="DefaultBaseAddress"/>). A failed request means YesPlayMusic is not
 /// running and yields null; a successful response with no current track yields a
-/// poll with a null <see cref="PlayerPoll.TrackId"/>.
+/// poll with a null <see cref="PlayerPoll.TrackId"/>. The HttpClient is provided by
+/// <see cref="HttpClientFactory"/> (base address + timeout applied there once).
 /// </summary>
 public sealed class PlayerApiClient
 {
@@ -17,15 +19,7 @@ public sealed class PlayerApiClient
 
     private readonly HttpClient _http;
 
-    public PlayerApiClient(HttpClient http)
-    {
-        _http = http;
-        _http.BaseAddress ??= new Uri(DefaultBaseAddress);
-        if (_http.Timeout == Timeout.InfiniteTimeSpan)
-        {
-            _http.Timeout = TimeSpan.FromSeconds(10);
-        }
-    }
+    public PlayerApiClient(HttpClient http) => _http = http;
 
     public async Task<PlayerPoll?> GetPlayerAsync(CancellationToken cancellationToken)
     {
@@ -65,22 +59,21 @@ public sealed class PlayerApiClient
             return null;
         }
 
-        var track = GetObject(root, "currentTrack");
+        var track = JsonHelpers.GetObject(root, "currentTrack");
         if (track is null)
         {
-            return new PlayerPoll(null, "", Array.Empty<string>(), null, null, 0);
+            return new PlayerPoll(null, "", Array.Empty<string>(), null, 0);
         }
 
         var trackElement = track.Value;
         var id = ReadTrackId(trackElement);
-        var title = GetString(trackElement, "name") ?? GetString(trackElement, "title") ?? "";
+        var title = JsonHelpers.GetString(trackElement, "name") ?? JsonHelpers.GetString(trackElement, "title") ?? "";
         var artists = ReadArtists(trackElement);
-        var album = GetObject(trackElement, "al") ?? GetObject(trackElement, "album");
-        var albumName = album is null ? null : GetString(album.Value, "name");
-        var picUrl = album is null ? null : GetString(album.Value, "picUrl");
-        var positionRaw = ReadPosition(root);
+        var album = JsonHelpers.GetObject(trackElement, "al") ?? JsonHelpers.GetObject(trackElement, "album");
+        var picUrl = album is null ? null : JsonHelpers.GetString(album.Value, "picUrl");
+        var positionRaw = JsonHelpers.ReadNumeric(root, "progress");
         var durationRaw = ReadDuration(trackElement);
-        return new PlayerPoll(id, title, artists, albumName, picUrl, positionRaw, durationRaw);
+        return new PlayerPoll(id, title, artists, picUrl, positionRaw, durationRaw);
     }
 
     private static string? ReadTrackId(JsonElement track)
@@ -101,7 +94,7 @@ public sealed class PlayerApiClient
     private static IReadOnlyList<string> ReadArtists(JsonElement track)
     {
         var artists = new List<string>();
-        var artistsElement = ReadArray(track, "ar") ?? ReadArray(track, "artists");
+        var artistsElement = JsonHelpers.GetArray(track, "ar") ?? JsonHelpers.GetArray(track, "artists");
         if (artistsElement is not null)
         {
             foreach (var artist in artistsElement.Value.EnumerateArray())
@@ -116,7 +109,7 @@ public sealed class PlayerApiClient
                 }
                 else if (artist.ValueKind == JsonValueKind.Object)
                 {
-                    var name = GetString(artist, "name");
+                    var name = JsonHelpers.GetString(artist, "name");
                     if (!string.IsNullOrEmpty(name))
                     {
                         artists.Add(name);
@@ -127,7 +120,7 @@ public sealed class PlayerApiClient
 
         if (artists.Count == 0)
         {
-            var fallback = GetString(track, "artist");
+            var fallback = JsonHelpers.GetString(track, "artist");
             if (!string.IsNullOrEmpty(fallback))
             {
                 artists.Add(fallback);
@@ -137,52 +130,10 @@ public sealed class PlayerApiClient
         return artists;
     }
 
-    private static JsonElement? ReadArray(JsonElement parent, string propertyName)
-        => parent.TryGetProperty(propertyName, out var element)
-            && element.ValueKind == JsonValueKind.Array
-            ? element
-            : null;
-
-    private static double ReadPosition(JsonElement root)
-        => ReadNumeric(root, "progress");
-
     private static double ReadDuration(JsonElement track)
     {
-        var dt = ReadNumeric(track, "dt");
-        var duration = ReadNumeric(track, "duration");
+        var dt = JsonHelpers.ReadNumeric(track, "dt");
+        var duration = JsonHelpers.ReadNumeric(track, "duration");
         return dt != 0 ? dt : duration;
     }
-
-    private static double ReadNumeric(JsonElement parent, string propertyName)
-    {
-        if (!parent.TryGetProperty(propertyName, out var element))
-        {
-            return 0;
-        }
-
-        return element.ValueKind switch
-        {
-            JsonValueKind.Number => element.TryGetDouble(out var numeric) ? numeric : 0,
-            JsonValueKind.String => double.TryParse(
-                element.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0,
-            _ => 0,
-        };
-    }
-
-    private static JsonElement? GetObject(JsonElement parent, string propertyName)
-    {
-        if (parent.TryGetProperty(propertyName, out var element)
-            && element.ValueKind == JsonValueKind.Object)
-        {
-            return element;
-        }
-
-        return null;
-    }
-
-    private static string? GetString(JsonElement parent, string propertyName)
-        => parent.TryGetProperty(propertyName, out var element)
-            && element.ValueKind == JsonValueKind.String
-            ? element.GetString()
-            : null;
 }

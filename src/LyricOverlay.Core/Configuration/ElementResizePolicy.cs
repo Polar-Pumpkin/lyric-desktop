@@ -77,7 +77,7 @@ public static class ElementResizePolicy
 
         switch (config.Type)
         {
-            case ElementTypes.Cover:
+            case ElementType.Cover:
             {
                 var baselineWidth = config.Width > 0 ? config.Width : ElementConfig.DefaultCoverSize;
                 var baselineHeight = config.Height > 0 ? config.Height : ElementConfig.DefaultCoverSize;
@@ -88,7 +88,7 @@ public static class ElementResizePolicy
                 return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
             }
 
-            case ElementTypes.Progress:
+            case ElementType.Progress:
             {
                 var baseline = config.BarWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinBarWidth, MaxBarWidth);
@@ -96,7 +96,7 @@ public static class ElementResizePolicy
                 return (isLeft ? baseline - width : 0, 0);
             }
 
-            case ElementTypes.VerticalLyrics:
+            case ElementType.VerticalLyrics:
             {
                 var baseline = config.MaxWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinMaxWidth, MaxMaxWidth);
@@ -108,7 +108,7 @@ public static class ElementResizePolicy
                 return (isLeft ? baseline - width : 0, isTop ? baselineHeight - height : 0);
             }
 
-            case ElementTypes.KaraokeLine:
+            case ElementType.KaraokeLine:
             {
                 var baseline = config.MaxWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinMaxWidth, MaxMaxWidth);
@@ -116,7 +116,7 @@ public static class ElementResizePolicy
                 return (isLeft ? baseline - width : 0, ScaleFontTopShift(config, deltaHeight, referenceHeight, isTop));
             }
 
-            case ElementTypes.TitleArtist:
+            case ElementType.TitleArtist:
             {
                 var baseline = config.Width > 0 ? config.Width : referenceWidth;
                 var width = MathUtils.Clamp(baseline + deltaWidth, MinTitleWidth, MaxTitleWidth);

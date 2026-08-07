@@ -1,5 +1,6 @@
 using System.Net;
 using LyricOverlay.Core.YesPlayMusic;
+using static LyricOverlay.Core.Tests.HttpTestHelpers;
 
 namespace LyricOverlay.Core.Tests;
 
@@ -27,7 +28,6 @@ public sealed class PlayerApiClientTests
         Assert.Equal("123456", poll.TrackId);
         Assert.Equal("海阔天空", poll.Title);
         Assert.Equal(new[] { "Beyond" }, poll.Artists);
-        Assert.Equal("乐与怒", poll.AlbumName);
         Assert.Equal("http://p1.music.126.net/cover.jpg", poll.PicUrl);
         Assert.Equal(42.5, poll.PositionRaw);
         Assert.Equal(245400, poll.DurationRaw);
@@ -54,7 +54,6 @@ public sealed class PlayerApiClientTests
         Assert.NotNull(poll);
         Assert.Equal("老字段", poll.Title);
         Assert.Equal(new[] { "Old Artist" }, poll.Artists);
-        Assert.Equal("旧专辑", poll.AlbumName);
         Assert.Equal("http://old/cover.jpg", poll.PicUrl);
         Assert.Equal(180000, poll.DurationRaw);
     }
@@ -156,7 +155,6 @@ public sealed class PlayerApiClientTests
         var poll = await client.GetPlayerAsync(CancellationToken.None);
 
         Assert.NotNull(poll);
-        Assert.Null(poll.AlbumName);
         Assert.Null(poll.PicUrl);
     }
 
@@ -212,22 +210,5 @@ public sealed class PlayerApiClientTests
         var inner = new FakeHttpMessageHandler(handler);
         var http = new HttpClient(inner) { BaseAddress = new Uri(PlayerApiClient.DefaultBaseAddress) };
         return new PlayerApiClient(http);
-    }
-
-    private static HttpResponseMessage JsonResponse(string json)
-        => new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
-        };
-
-    private sealed class FakeHttpMessageHandler : HttpMessageHandler
-    {
-        private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
-
-        public FakeHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) => _handler = handler;
-
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(_handler(request));
     }
 }

@@ -7,7 +7,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Cover_BottomRight_GrowsBothDimensions_NoShift()
     {
-        var config = new ElementConfig { Type = ElementTypes.Cover, Width = 220, Height = 220 };
+        var config = new ElementConfig { Type = ElementType.Cover, Width = 220, Height = 220 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 60, 30, 220);
 
         Assert.Equal(0, shiftX);
@@ -19,7 +19,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Cover_TopLeft_ShrinksAndShiftsPosition()
     {
-        var config = new ElementConfig { Type = ElementTypes.Cover, Width = 200, Height = 200 };
+        var config = new ElementConfig { Type = ElementType.Cover, Width = 200, Height = 200 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopLeft, -50, -40, 200);
 
         Assert.Equal(50, shiftX, 4);
@@ -31,7 +31,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Cover_TopRight_ShiftsOnlyY()
     {
-        var config = new ElementConfig { Type = ElementTypes.Cover, Width = 200, Height = 200 };
+        var config = new ElementConfig { Type = ElementType.Cover, Width = 200, Height = 200 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopRight, 50, -40, 200);
 
         Assert.Equal(0, shiftX);
@@ -43,7 +43,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Cover_ClampsToMinimumSize()
     {
-        var config = new ElementConfig { Type = ElementTypes.Cover, Width = 100, Height = 100 };
+        var config = new ElementConfig { Type = ElementType.Cover, Width = 100, Height = 100 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, -1000, -1000, 100);
 
         Assert.Equal(ElementResizePolicy.MinCoverSize, config.Width);
@@ -53,7 +53,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Cover_ClampsToMaximumSize()
     {
-        var config = new ElementConfig { Type = ElementTypes.Cover, Width = 100, Height = 100 };
+        var config = new ElementConfig { Type = ElementType.Cover, Width = 100, Height = 100 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100000, 100000, 100);
 
         Assert.Equal(ElementResizePolicy.MaxCoverSize, config.Width);
@@ -63,7 +63,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Cover_WidthZero_FallsBackToDefaultSize()
     {
-        var config = new ElementConfig { Type = ElementTypes.Cover, Width = 0, Height = 0 };
+        var config = new ElementConfig { Type = ElementType.Cover, Width = 0, Height = 0 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 30, 0, 220);
 
         Assert.Equal(ElementConfig.DefaultCoverSize + 30, config.Width);
@@ -73,7 +73,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Progress_WidthChangesBarWidth_HeightIgnored()
     {
-        var config = new ElementConfig { Type = ElementTypes.Progress, BarWidth = 400 };
+        var config = new ElementConfig { Type = ElementType.Progress, BarWidth = 400 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 500, 60);
 
         Assert.Equal(0, shiftX);
@@ -84,7 +84,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Progress_LeftCorner_ShiftsX()
     {
-        var config = new ElementConfig { Type = ElementTypes.Progress, BarWidth = 400 };
+        var config = new ElementConfig { Type = ElementType.Progress, BarWidth = 400 };
         var (shiftX, _) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomLeft, -100, 0, 60);
 
         Assert.Equal(100, shiftX, 4);
@@ -94,7 +94,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Progress_ClampsBarWidthMinimum()
     {
-        var config = new ElementConfig { Type = ElementTypes.Progress, BarWidth = 400 };
+        var config = new ElementConfig { Type = ElementType.Progress, BarWidth = 400 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, -1000, 0, 60);
 
         Assert.Equal(ElementResizePolicy.MinBarWidth, config.BarWidth);
@@ -103,7 +103,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_WidthChangesMaxWidth_HeightResizesViewport()
     {
-        var config = new ElementConfig { Type = ElementTypes.VerticalLyrics, MaxWidth = 1600, FontSize = 28, Height = 560 };
+        var config = new ElementConfig { Type = ElementType.VerticalLyrics, MaxWidth = 1600, FontSize = 28, Height = 560 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 56, 560);
 
         Assert.Equal(0, shiftX);
@@ -116,7 +116,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_HeightZero_FallsBackToDefaultViewport()
     {
-        var config = new ElementConfig { Type = ElementTypes.VerticalLyrics, MaxWidth = 1600, Height = 0 };
+        var config = new ElementConfig { Type = ElementType.VerticalLyrics, MaxWidth = 1600, Height = 0 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 0, 40, 560);
 
         Assert.Equal(ElementConfig.DefaultViewportHeight + 40, config.Height);
@@ -125,7 +125,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_TopCorner_ShiftsYWithViewportDelta()
     {
-        var config = new ElementConfig { Type = ElementTypes.VerticalLyrics, MaxWidth = 1600, Height = 560 };
+        var config = new ElementConfig { Type = ElementType.VerticalLyrics, MaxWidth = 1600, Height = 560 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopLeft, 0, 40, 560);
 
         Assert.Equal(0, shiftX);
@@ -136,7 +136,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_ViewportHeightClampedToBounds()
     {
-        var config = new ElementConfig { Type = ElementTypes.VerticalLyrics, MaxWidth = 1600, Height = 560 };
+        var config = new ElementConfig { Type = ElementType.VerticalLyrics, MaxWidth = 1600, Height = 560 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 0, 1000000, 560);
 
         Assert.Equal(ElementResizePolicy.MaxViewportHeight, config.Height);
@@ -148,7 +148,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_LeftCorner_ShiftsX()
     {
-        var config = new ElementConfig { Type = ElementTypes.KaraokeLine, MaxWidth = 800, FontSize = 28 };
+        var config = new ElementConfig { Type = ElementType.KaraokeLine, MaxWidth = 800, FontSize = 28 };
         var (shiftX, _) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopLeft, -100, 0, 560);
 
         Assert.Equal(100, shiftX, 4);
@@ -158,7 +158,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_MaxWidthClampedToMinimum()
     {
-        var config = new ElementConfig { Type = ElementTypes.VerticalLyrics, MaxWidth = 800, FontSize = 28 };
+        var config = new ElementConfig { Type = ElementType.VerticalLyrics, MaxWidth = 800, FontSize = 28 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, -100000, 0, 560);
 
         Assert.Equal(ElementResizePolicy.MinMaxWidth, config.MaxWidth);
@@ -167,7 +167,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_FontSizeClampedToMaximum()
     {
-        var config = new ElementConfig { Type = ElementTypes.KaraokeLine, MaxWidth = 800, FontSize = 28 };
+        var config = new ElementConfig { Type = ElementType.KaraokeLine, MaxWidth = 800, FontSize = 28 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 0, 100000, 560);
 
         Assert.Equal(ElementResizePolicy.MaxFontSize, config.FontSize);
@@ -176,7 +176,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_FontSizeClampedToMinimum()
     {
-        var config = new ElementConfig { Type = ElementTypes.KaraokeLine, MaxWidth = 800, FontSize = 28 };
+        var config = new ElementConfig { Type = ElementType.KaraokeLine, MaxWidth = 800, FontSize = 28 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 0, -100000, 560);
 
         Assert.Equal(ElementResizePolicy.MinFontSize, config.FontSize);
@@ -185,7 +185,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void Lyrics_TopLeft_ShiftsYWithFontDelta()
     {
-        var config = new ElementConfig { Type = ElementTypes.KaraokeLine, MaxWidth = 800, FontSize = 28 };
+        var config = new ElementConfig { Type = ElementType.KaraokeLine, MaxWidth = 800, FontSize = 28 };
         var (_, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopLeft, 0, 56, 560);
 
         Assert.Equal(28 - 30.8, shiftY, 4);
@@ -195,7 +195,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void TitleArtist_HeightScalesFont_WidthResizesRegion()
     {
-        var config = new ElementConfig { Type = ElementTypes.TitleArtist, FontSize = 28, Width = 800 };
+        var config = new ElementConfig { Type = ElementType.TitleArtist, FontSize = 28, Width = 800 };
         var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 200, 20, 40);
 
         Assert.Equal(0, shiftX);
@@ -207,7 +207,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void TitleArtist_LeftCorner_ShiftsXWithWidthDelta()
     {
-        var config = new ElementConfig { Type = ElementTypes.TitleArtist, FontSize = 28, Width = 800 };
+        var config = new ElementConfig { Type = ElementType.TitleArtist, FontSize = 28, Width = 800 };
         var (shiftX, _) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopLeft, -100, 0, 40);
 
         Assert.Equal(100, shiftX, 4);
@@ -217,7 +217,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void TitleArtist_WidthZero_UsesRenderedWidthAsBaseline()
     {
-        var config = new ElementConfig { Type = ElementTypes.TitleArtist, FontSize = 28, Width = 0 };
+        var config = new ElementConfig { Type = ElementType.TitleArtist, FontSize = 28, Width = 0 };
         var (shiftX, _) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100, 0, 40, referenceWidth: 300);
 
         Assert.Equal(0, shiftX);
@@ -227,7 +227,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void TitleArtist_WidthClampedToBounds()
     {
-        var config = new ElementConfig { Type = ElementTypes.TitleArtist, FontSize = 28, Width = 800 };
+        var config = new ElementConfig { Type = ElementType.TitleArtist, FontSize = 28, Width = 800 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 1000000, 0, 40);
 
         Assert.Equal(ElementResizePolicy.MaxTitleWidth, config.Width);
@@ -239,7 +239,7 @@ public sealed class ElementResizePolicyTests
     [Fact]
     public void TitleArtist_ZeroReferenceHeight_KeepsFontSize()
     {
-        var config = new ElementConfig { Type = ElementTypes.TitleArtist, FontSize = 28 };
+        var config = new ElementConfig { Type = ElementType.TitleArtist, FontSize = 28 };
         ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 0, 50, 0);
 
         Assert.Equal(28, config.FontSize);

@@ -51,23 +51,4 @@ public sealed class AutoStartManagerTests
 
         Assert.Empty(store.Values);
     }
-
-    [Fact]
-    public void IsEnabled_WhenValuePresent_ReturnsTrue()
-    {
-        var store = new FakeAutoStartStore();
-        store.Values["LyricOverlay"] = "anything";
-        var manager = Create(store);
-
-        Assert.True(manager.IsEnabled("LyricOverlay"));
-    }
-
-    [Fact]
-    public void IsEnabled_WhenAbsent_ReturnsFalse()
-    {
-        var store = new FakeAutoStartStore();
-        var manager = Create(store);
-
-        Assert.False(manager.IsEnabled("LyricOverlay"));
-    }
 }

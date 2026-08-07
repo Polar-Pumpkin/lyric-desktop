@@ -7,7 +7,7 @@ public sealed class ElementFactoryTests
     [Fact]
     public void CreateElement_FirstOfType_GetsSlugSuffixOne()
     {
-        var element = ElementFactory.CreateElement(ElementTypes.VerticalLyrics, Array.Empty<string>(), 1920, 1080);
+        var element = ElementFactory.CreateElement(ElementType.VerticalLyrics, Array.Empty<string>(), 1920, 1080);
 
         Assert.NotNull(element);
         Assert.Equal("vertical-lyrics-1", element!.Id);
@@ -16,7 +16,7 @@ public sealed class ElementFactoryTests
     [Fact]
     public void CreateElement_Cover_UsesTypeDefaultsAndAnchor()
     {
-        var element = ElementFactory.CreateElement(ElementTypes.Cover, Array.Empty<string>(), 1920, 1080);
+        var element = ElementFactory.CreateElement(ElementType.Cover, Array.Empty<string>(), 1920, 1080);
 
         Assert.NotNull(element);
         Assert.Equal("cover-1", element!.Id);
@@ -29,7 +29,7 @@ public sealed class ElementFactoryTests
     [Fact]
     public void CreateElement_AllocatesPastGaps()
     {
-        var element = ElementFactory.CreateElement(ElementTypes.Cover, new[] { "cover-1", "cover-3", "unrelated-9" }, 1920, 1080);
+        var element = ElementFactory.CreateElement(ElementType.Cover, new[] { "cover-1", "cover-3", "unrelated-9" }, 1920, 1080);
 
         Assert.Equal("cover-4", element!.Id);
     }
@@ -37,8 +37,8 @@ public sealed class ElementFactoryTests
     [Fact]
     public void CreateElement_StaggersSameTypeInstances()
     {
-        var first = ElementFactory.CreateElement(ElementTypes.TitleArtist, Array.Empty<string>(), 1920, 1080);
-        var second = ElementFactory.CreateElement(ElementTypes.TitleArtist, new[] { first!.Id }, 1920, 1080);
+        var first = ElementFactory.CreateElement(ElementType.TitleArtist, Array.Empty<string>(), 1920, 1080);
+        var second = ElementFactory.CreateElement(ElementType.TitleArtist, new[] { first!.Id }, 1920, 1080);
 
         Assert.Equal(first.X + 24, second!.X, 4);
         Assert.Equal(first.Y + 24, second.Y, 4);
@@ -47,7 +47,7 @@ public sealed class ElementFactoryTests
     [Fact]
     public void CreateElement_ClampsIntoBounds()
     {
-        var element = ElementFactory.CreateElement(ElementTypes.Cover, new[] { "cover-1", "cover-2", "cover-3" }, 100, 80);
+        var element = ElementFactory.CreateElement(ElementType.Cover, new[] { "cover-1", "cover-2", "cover-3" }, 100, 80);
 
         Assert.True(element!.X >= 0);
         Assert.True(element.Y >= 0);
@@ -56,8 +56,14 @@ public sealed class ElementFactoryTests
     }
 
     [Fact]
-    public void CreateElement_UnknownType_ReturnsNull()
+    public void CreateElement_AllTypes_ProduceDefaults()
     {
-        Assert.Null(ElementFactory.CreateElement("Martian", Array.Empty<string>(), 1920, 1080));
+        foreach (var type in ElementTypeRegistry.All)
+        {
+            var element = ElementFactory.CreateElement(type, Array.Empty<string>(), 1920, 1080);
+
+            Assert.NotNull(element);
+            Assert.Equal(type, element!.Type);
+        }
     }
 }

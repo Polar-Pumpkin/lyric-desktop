@@ -1,13 +1,14 @@
 using System.Net;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.YesPlayMusic;
+using static LyricOverlay.Core.Tests.HttpTestHelpers;
 
 namespace LyricOverlay.Core.Tests;
 
 public sealed class NeteaseLyricsClientTests
 {
     [Fact]
-    public async Task GetLyricsAsync_TypicalResponse_ReturnsLrcAndTranslation()
+    public async Task GetLyricsAsync_TypicalResponse_ReturnsFoundWithLrcAndTranslation()
     {
         var client = MakeClient(request =>
         {
@@ -21,58 +22,73 @@ public sealed class NeteaseLyricsClientTests
                 """);
         });
 
-        var result = await client.GetLyricsAsync("123456", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("123456"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
         Assert.Equal("[00:10.00]海阔天空", result.LrcText);
         Assert.Equal("[00:10.00]Boundless oceans", result.TranslationText);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_NoLyricFlag_ReturnsEmptyResult()
+    public async Task GetLyricsAsync_NoLyricFlag_ReturnsNoLyrics()
     {
         var client = MakeClient(_ => JsonResponse("""{ "code": 200, "nolyric": true }"""));
 
-        var result = await client.GetLyricsAsync("1", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
         Assert.Equal("", result.LrcText);
-        Assert.Equal("", result.TranslationText);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_UncollectedFlag_ReturnsEmptyResult()
+    public async Task GetLyricsAsync_UncollectedFlag_ReturnsNoLyrics()
     {
         var client = MakeClient(_ => JsonResponse("""{ "code": 200, "uncollected": true }"""));
 
-        var result = await client.GetLyricsAsync("1", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
         Assert.Equal("", result.LrcText);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_LrcMissing_ReturnsNull()
+    public async Task GetLyricsAsync_EmptyLrcText_ReturnsNoLyrics()
+    {
+        var client = MakeClient(_ => JsonResponse("""{ "code": 200, "lrc": { "lyric": "" } }"""));
+
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
+    }
+
+    [Fact]
+    public async Task GetLyricsAsync_LrcMissing_ReturnsFailed()
     {
         var client = MakeClient(_ => JsonResponse("""{ "code": 200, "tlyric": { "lyric": "x" } }"""));
 
-        Assert.Null(await client.GetLyricsAsync("1", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_LrcNull_ReturnsNull()
+    public async Task GetLyricsAsync_LrcNull_ReturnsFailed()
     {
         var client = MakeClient(_ => JsonResponse("""{ "code": 200, "lrc": null }"""));
 
-        Assert.Null(await client.GetLyricsAsync("1", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_LyricFieldNull_ReturnsNull()
+    public async Task GetLyricsAsync_LyricFieldNull_ReturnsFailed()
     {
         var client = MakeClient(_ => JsonResponse("""{ "code": 200, "lrc": { "lyric": null } }"""));
 
-        Assert.Null(await client.GetLyricsAsync("1", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
@@ -80,43 +96,51 @@ public sealed class NeteaseLyricsClientTests
     {
         var client = MakeClient(_ => JsonResponse("""{ "code": 200, "lrc": { "lyric": "[00:00.00]x" } }"""));
 
-        var result = await client.GetLyricsAsync("1", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
         Assert.Equal("[00:00.00]x", result.LrcText);
         Assert.Equal("", result.TranslationText);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_NonSuccessCode_ReturnsNull()
+    public async Task GetLyricsAsync_NonSuccessCode_ReturnsFailed()
     {
         var client = MakeClient(_ => JsonResponse("""{ "code": 404 }"""));
 
-        Assert.Null(await client.GetLyricsAsync("1", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_NonSuccessStatus_ReturnsNull()
+    public async Task GetLyricsAsync_NonSuccessStatus_ReturnsFailed()
     {
         var client = MakeClient(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
 
-        Assert.Null(await client.GetLyricsAsync("1", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_MalformedJson_ReturnsNull()
+    public async Task GetLyricsAsync_MalformedJson_ReturnsFailed()
     {
         var client = MakeClient(_ => JsonResponse("{ not json"));
 
-        Assert.Null(await client.GetLyricsAsync("1", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_ConnectionFailure_ReturnsNull()
+    public async Task GetLyricsAsync_ConnectionFailure_ReturnsFailed()
     {
         var client = MakeClient(_ => throw new HttpRequestException("connection refused"));
 
-        Assert.Null(await client.GetLyricsAsync("1", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("1"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
@@ -127,30 +151,15 @@ public sealed class NeteaseLyricsClientTests
         cts.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            async () => await client.GetLyricsAsync("1", cts.Token));
+            async () => await client.GetLyricsAsync(Track("1"), cts.Token));
     }
+
+    private static LyricsTrack Track(string id) => new(id, "title", "artist");
 
     private static NeteaseLyricsClient MakeClient(Func<HttpRequestMessage, HttpResponseMessage> handler)
     {
         var inner = new FakeHttpMessageHandler(handler);
         var http = new HttpClient(inner) { BaseAddress = new Uri(PlayerApiClient.DefaultBaseAddress) };
         return new NeteaseLyricsClient(http);
-    }
-
-    private static HttpResponseMessage JsonResponse(string json)
-        => new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
-        };
-
-    private sealed class FakeHttpMessageHandler : HttpMessageHandler
-    {
-        private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
-
-        public FakeHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) => _handler = handler;
-
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(_handler(request));
     }
 }

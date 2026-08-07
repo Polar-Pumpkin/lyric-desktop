@@ -13,21 +13,17 @@ public readonly record struct PlaybackSnapshot(string? TrackId, double PositionR
 /// <summary>Result of feeding one poll snapshot into <see cref="ProgressTracker.Update"/>.</summary>
 /// <param name="TrackId">Track id after this update, or null when nothing is playing.</param>
 /// <param name="PositionSeconds">Normalized position as reported by this snapshot.</param>
-/// <param name="IsPlaying">Whether playback appears to be progressing.</param>
 /// <param name="TrackChanged">True on the update where the track id changed (including clearing).</param>
-/// <param name="IsSeek">True on the update where a seek/jump was detected.</param>
 public readonly record struct PlaybackUpdate(
     string? TrackId,
     double PositionSeconds,
-    bool IsPlaying,
-    bool TrackChanged,
-    bool IsSeek);
+    bool TrackChanged);
 
 /// <summary>
 /// Tracks playback progress from periodic player polls. Between polls the position is
 /// linearly extrapolated from the last baseline using a monotonic clock. Stalled positions
-/// are detected as pause, backward/large-forward jumps as seek, and track id changes reset
-/// the baseline.
+/// are detected as pause, backward/large-forward jumps are absorbed by re-baselining, and
+/// track id changes reset the baseline.
 /// </summary>
 public sealed class ProgressTracker
 {
@@ -54,11 +50,6 @@ public sealed class ProgressTracker
     /// </summary>
     public string? TrackId => _trackId;
 
-    /// <summary>
-    /// Whether the most recent update classified playback as progressing.
-    /// </summary>
-    public bool IsPlaying => _isPlaying;
-
     public PlaybackUpdate Update(PlaybackSnapshot snapshot)
     {
         var now = snapshot.SampledAtMonotonicMs;
@@ -71,7 +62,7 @@ public sealed class ProgressTracker
             _isPlaying = false;
             _baselinePositionSeconds = 0;
             _baselineMonotonicMs = now;
-            return new PlaybackUpdate(null, 0, false, changed, false);
+            return new PlaybackUpdate(null, 0, changed);
         }
 
         if (snapshot.TrackId != _trackId)
@@ -80,7 +71,7 @@ public sealed class ProgressTracker
             _isPlaying = true;
             _baselinePositionSeconds = position;
             _baselineMonotonicMs = now;
-            return new PlaybackUpdate(_trackId, position, true, true, false);
+            return new PlaybackUpdate(_trackId, position, true);
         }
 
         var elapsedMs = now - _baselineMonotonicMs;
@@ -92,15 +83,13 @@ public sealed class ProgressTracker
             _isPlaying = false;
             _baselinePositionSeconds = position;
             _baselineMonotonicMs = now;
-            return new PlaybackUpdate(_trackId, position, false, false, false);
+            return new PlaybackUpdate(_trackId, position, false);
         }
 
-        var isSeek = actualDelta < -StallEpsilonSeconds
-            || actualDelta > expectedDelta + ForwardSeekToleranceSeconds;
         _isPlaying = true;
         _baselinePositionSeconds = position;
         _baselineMonotonicMs = now;
-        return new PlaybackUpdate(_trackId, position, true, false, isSeek);
+        return new PlaybackUpdate(_trackId, position, false);
     }
 
     /// <summary>

@@ -64,8 +64,8 @@ public sealed class TitleArtistVisual : OverlayVisual
         var style = BuildFontStyle(Config);
         var alignment = Config.Alignment switch
         {
-            "Left" => TextAlignment.Left,
-            "Right" => TextAlignment.Right,
+            ElementAlignment.Left => TextAlignment.Left,
+            ElementAlignment.Right => TextAlignment.Right,
             _ => TextAlignment.Center,
         };
 

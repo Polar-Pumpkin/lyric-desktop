@@ -33,7 +33,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
     private Color _completedColor;
     private Color _remainingColor;
 
-    private string _transitionType = "None";
+    private KaraokeTransition _transitionType = KaraokeTransition.None;
     private double _transitionOpacity = 1.0;
     private double _transitionOffset;
 
@@ -82,7 +82,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
         _lineText.Text = "";
         _translationText.Text = "";
         _translationText.Visibility = Visibility.Collapsed;
-        _transitionType = "None";
+        _transitionType = KaraokeTransition.None;
         _transitionOpacity = 1.0;
         _transitionOffset = 0;
         ApplyConfig();
@@ -137,8 +137,8 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
         _lineText.MaxWidth = Math.Max(Config.MaxWidth, 200);
         _lineText.TextAlignment = Config.Alignment switch
         {
-            "Left" => TextAlignment.Left,
-            "Right" => TextAlignment.Right,
+            ElementAlignment.Left => TextAlignment.Left,
+            ElementAlignment.Right => TextAlignment.Right,
             _ => TextAlignment.Center,
         };
 
@@ -160,9 +160,9 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
             _stops[i].Color = layout[i].Completed ? _completedColor : _remainingColor;
         }
 
-        if (Config.KaraokeTransition == "None")
+        if (Config.KaraokeTransition == KaraokeTransition.None)
         {
-            _transitionType = "None";
+            _transitionType = KaraokeTransition.None;
             _transitionOpacity = 1.0;
             _transitionOffset = 0;
             _stack.Opacity = 1.0;
@@ -177,7 +177,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
     private void StartTransition()
     {
         _transitionType = Config.KaraokeTransition;
-        if (_transitionType == "None")
+        if (_transitionType == KaraokeTransition.None)
         {
             _transitionOpacity = 1.0;
             _transitionOffset = 0;
@@ -191,7 +191,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
     /// <summary>Eases the transition toward the settled state and applies it to the stack.</summary>
     private void UpdateTransition()
     {
-        if (_transitionType == "None")
+        if (_transitionType == KaraokeTransition.None)
         {
             return;
         }
@@ -201,12 +201,12 @@ public sealed class KaraokeLineVisual : LyricsVisualBase
         if (_transitionOpacity >= 1.0 - TransitionSettleEpsilon
             && Math.Abs(_transitionOffset) <= TransitionSettleEpsilon)
         {
-            _transitionType = "None";
+            _transitionType = KaraokeTransition.None;
             _transitionOpacity = 1.0;
             _transitionOffset = 0;
         }
 
-        var slidesVertically = _transitionType == "SlideUp";
+        var slidesVertically = _transitionType == KaraokeTransition.SlideUp;
         _stack.Opacity = _transitionOpacity;
         _stackTransform.X = slidesVertically ? 0 : _transitionOffset;
         _stackTransform.Y = slidesVertically ? _transitionOffset : 0;

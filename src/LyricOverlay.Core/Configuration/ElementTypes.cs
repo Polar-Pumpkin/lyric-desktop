@@ -1,0 +1,74 @@
+namespace LyricOverlay.Core.Configuration;
+
+/// <summary>
+/// Overlay element kinds; the same kind may appear multiple times.
+/// <see cref="Unknown"/> (the zero value) is the fallback for configs carrying an
+/// unrecognized or null type, mirroring the old "no switch case matched" behavior.
+/// </summary>
+public enum ElementType
+{
+    Unknown,
+    Cover,
+    TitleArtist,
+    Progress,
+    VerticalLyrics,
+    KaraokeLine,
+}
+
+/// <summary>Text alignment for lyrics/title+artist elements and the karaoke sweep direction.
+/// <see cref="Center"/> (the zero value) is the fallback for unrecognized or null values.</summary>
+public enum ElementAlignment
+{
+    Center = 0,
+    Left,
+    Right,
+}
+
+/// <summary>Karaoke line-change animation.</summary>
+public enum KaraokeTransition
+{
+    None,
+    Fade,
+    SlideUp,
+    SlideLeft,
+}
+
+/// <summary>
+/// Single registry for element-type facts: the UI display label and the id slug.
+/// Every fact about a type lives here, so adding a type touches this file plus the
+/// renderers — not a switch spread across eight files.
+/// </summary>
+public static class ElementTypeRegistry
+{
+    /// <summary>All element kinds, in UI display order.</summary>
+    public static IReadOnlyList<ElementType> All { get; } = new[]
+    {
+        ElementType.Cover,
+        ElementType.TitleArtist,
+        ElementType.Progress,
+        ElementType.VerticalLyrics,
+        ElementType.KaraokeLine,
+    };
+
+    /// <summary>Human-readable label for the edit sidebar.</summary>
+    public static string DisplayLabel(this ElementType type) => type switch
+    {
+        ElementType.Cover => "封面",
+        ElementType.TitleArtist => "标题+作者",
+        ElementType.Progress => "进度",
+        ElementType.VerticalLyrics => "多行歌词",
+        ElementType.KaraokeLine => "卡拉 OK",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
+    };
+
+    /// <summary>Id slug used to build element instance ids.</summary>
+    public static string Slug(this ElementType type) => type switch
+    {
+        ElementType.Cover => "cover",
+        ElementType.TitleArtist => "title-artist",
+        ElementType.Progress => "progress",
+        ElementType.VerticalLyrics => "vertical-lyrics",
+        ElementType.KaraokeLine => "karaoke-line",
+        _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
+    };
+}

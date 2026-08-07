@@ -9,9 +9,6 @@ public sealed record LyricsTrack(string TrackId, string Title, string Artist);
 /// <summary>Parsed lyrics for one track, ready for display.</summary>
 public sealed class LyricsDocument
 {
-    /// <summary>Source the lyrics came from (e.g. "netease").</summary>
-    public required string Source { get; init; }
-
     /// <summary>Timed lines in ascending time order.</summary>
     public IReadOnlyList<LyricLine> Lines { get; init; } = Array.Empty<LyricLine>();
 }
@@ -34,10 +31,10 @@ public sealed record LyricsResolution(bool Failed, bool FromCache, LyricsDocumen
 public sealed class LyricsResolver
 {
     private readonly LyricCache _cache;
-    private readonly NeteaseLyricsClient _netease;
-    private readonly LrclibLyricsClient _lrclib;
+    private readonly ILyricsClient _netease;
+    private readonly ILyricsClient _lrclib;
 
-    public LyricsResolver(LyricCache cache, NeteaseLyricsClient netease, LrclibLyricsClient lrclib)
+    public LyricsResolver(LyricCache cache, ILyricsClient netease, ILyricsClient lrclib)
     {
         _cache = cache;
         _netease = netease;
@@ -49,28 +46,28 @@ public sealed class LyricsResolver
         var manual = _cache.TryGetManual(track.TrackId);
         if (manual is not null)
         {
-            return new LyricsResolution(false, true, BuildDocument(manual.Source, manual.LrcText, manual.TranslationText));
+            return new LyricsResolution(false, true, BuildDocument(manual.LrcText, manual.TranslationText));
         }
 
         var cached = _cache.TryGet(track.TrackId, utcNow);
         if (cached is not null)
         {
-            return new LyricsResolution(false, true, BuildDocument(cached.Source, cached.LrcText, cached.TranslationText));
+            return new LyricsResolution(false, true, BuildDocument(cached.LrcText, cached.TranslationText));
         }
 
-        var fetched = await _netease.GetLyricsAsync(track.TrackId, cancellationToken);
-        if (fetched is not null && fetched.LrcText.Length > 0)
+        var netease = await _netease.GetLyricsAsync(track, cancellationToken);
+        if (netease.Status == LyricsFetchStatus.Found)
         {
-            return CacheAndReturn(track.TrackId, "netease", fetched.LrcText, fetched.TranslationText, utcNow);
+            return CacheAndReturn(track.TrackId, "netease", netease.LrcText, netease.TranslationText, utcNow);
         }
 
-        var lrclib = await _lrclib.GetLyricsAsync(track.Artist, track.Title, cancellationToken);
-        if (lrclib is { Failed: false })
+        var lrclib = await _lrclib.GetLyricsAsync(track, cancellationToken);
+        if (lrclib.Status == LyricsFetchStatus.Found)
         {
             return CacheAndReturn(track.TrackId, "lrclib", lrclib.LrcText, "", utcNow);
         }
 
-        if (lrclib is not null || fetched is null)
+        if (netease.Status == LyricsFetchStatus.Failed || lrclib.Status == LyricsFetchStatus.Failed)
         {
             return new LyricsResolution(true, false, null);
         }
@@ -91,7 +88,7 @@ public sealed class LyricsResolver
             LrcText = lrcText,
             FetchedAtUtc = utcNow,
         };
-        var document = BuildDocument(entry.Source, entry.LrcText, entry.TranslationText);
+        var document = BuildDocument(entry.LrcText, entry.TranslationText);
         if (document is null)
         {
             return null;
@@ -113,10 +110,10 @@ public sealed class LyricsResolver
             FetchedAtUtc = utcNow,
         };
         _cache.Save(entry);
-        return new LyricsResolution(false, false, BuildDocument(entry.Source, entry.LrcText, entry.TranslationText));
+        return new LyricsResolution(false, false, BuildDocument(entry.LrcText, entry.TranslationText));
     }
 
-    private static LyricsDocument? BuildDocument(string source, string lrcText, string translationText)
+    private static LyricsDocument? BuildDocument(string lrcText, string translationText)
     {
         var lines = LrcParser.Parse(lrcText, translationText);
         if (lines.Count == 0)
@@ -124,6 +121,6 @@ public sealed class LyricsResolver
             return null;
         }
 
-        return new LyricsDocument { Source = source, Lines = lines };
+        return new LyricsDocument { Lines = lines };
     }
 }

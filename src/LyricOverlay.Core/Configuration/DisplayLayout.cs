@@ -45,6 +45,22 @@ public static class DisplayLayout
         return (Math.Clamp(scaledX, 0, maxX), Math.Clamp(scaledY, 0, maxY));
     }
 
+    /// <summary>Migrates every element's position from one display bounds to another
+    /// (see <see cref="MigratePosition"/>).</summary>
+    public static void MigrateElements(
+        IEnumerable<ElementConfig> elements,
+        double oldWidth, double oldHeight, double newWidth, double newHeight)
+    {
+        foreach (var element in elements)
+        {
+            var (x, y) = MigratePosition(
+                element.X, element.Y, element.Width, element.Height,
+                oldWidth, oldHeight, newWidth, newHeight);
+            element.X = x;
+            element.Y = y;
+        }
+    }
+
     /// <summary>
     /// Computes the Config.X/Y for a quick-position preset so the element keeps
     /// <see cref="PresetMargin"/> from the canvas edges. Anchored elements (karaoke,

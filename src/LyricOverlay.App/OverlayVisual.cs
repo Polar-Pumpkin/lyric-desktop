@@ -71,8 +71,8 @@ public abstract class OverlayVisual
     /// <summary>Anchor position as a fraction of the element width: 0 = left edge, 1 = right edge, 0.5 = center.</summary>
     public double AnchorFraction => Config.Alignment switch
     {
-        "Left" => 0,
-        "Right" => 1,
+        ElementAlignment.Left => 0,
+        ElementAlignment.Right => 1,
         _ => 0.5,
     };
 

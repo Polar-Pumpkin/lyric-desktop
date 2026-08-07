@@ -1,45 +1,34 @@
 using System.Text.Json;
+using LyricOverlay.Core.Infrastructure;
 using LyricOverlay.Core.YesPlayMusic;
 
 namespace LyricOverlay.Core.Lyrics;
 
-/// <summary>Raw lyrics fetched from the Netease API (via the YesPlayMusic reverse proxy).</summary>
-/// <param name="LrcText">Primary LRC text, empty when the track has no lyrics.</param>
-/// <param name="TranslationText">Translation LRC text, empty when unavailable.</param>
-public sealed record NeteaseLyricsResult(string LrcText, string TranslationText);
-
 /// <summary>
 /// Fetches lyrics by Netease track id through the YesPlayMusic local API reverse proxy
-/// (<c>GET /api/lyric?id=&lt;trackId&gt;</c>). A failed or ambiguous response yields null
-/// (not cached by the resolver); a track that explicitly has no lyrics
-/// (<c>nolyric</c>/<c>uncollected</c>/empty lrc) yields an empty <see cref="NeteaseLyricsResult"/>.
+/// (<c>GET /api/lyric?id=&lt;trackId&gt;</c>, relative to the shared HttpClient's base
+/// address). A failed or ambiguous response yields <see cref="LyricsFetchStatus.Failed"/>
+/// (transient); a track that explicitly has no lyrics (<c>nolyric</c>/<c>uncollected</c>/
+/// empty lrc) yields <see cref="LyricsFetchStatus.NoLyrics"/>.
 /// </summary>
-public sealed class NeteaseLyricsClient
+public sealed class NeteaseLyricsClient : ILyricsClient
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(3);
 
     private readonly HttpClient _http;
 
-    public NeteaseLyricsClient(HttpClient http)
-    {
-        _http = http;
-        _http.BaseAddress ??= new Uri(PlayerApiClient.DefaultBaseAddress);
-        if (_http.Timeout == Timeout.InfiniteTimeSpan)
-        {
-            _http.Timeout = TimeSpan.FromSeconds(10);
-        }
-    }
+    public NeteaseLyricsClient(HttpClient http) => _http = http;
 
-    public async Task<NeteaseLyricsResult?> GetLyricsAsync(string trackId, CancellationToken cancellationToken)
+    public async Task<LyricsFetchResult> GetLyricsAsync(LyricsTrack track, CancellationToken cancellationToken)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(RequestTimeout);
         try
         {
-            using var response = await _http.GetAsync($"/api/lyric?id={trackId}", cts.Token);
+            using var response = await _http.GetAsync($"/api/lyric?id={track.TrackId}", cts.Token);
             if (!response.IsSuccessStatusCode)
             {
-                return null;
+                return LyricsFetchResult.Failed;
             }
 
             var json = await response.Content.ReadAsStringAsync(cts.Token);
@@ -47,75 +36,60 @@ public sealed class NeteaseLyricsClient
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return null;
+            return LyricsFetchResult.Failed;
         }
         catch (HttpRequestException)
         {
-            return null;
+            return LyricsFetchResult.Failed;
         }
         catch (JsonException)
         {
-            return null;
+            return LyricsFetchResult.Failed;
         }
     }
 
-    private static NeteaseLyricsResult? Parse(string json)
+    private static LyricsFetchResult Parse(string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
         {
-            return null;
+            return LyricsFetchResult.Failed;
         }
 
         if (TryGetInt(root, "code", out var code) && code != 200)
         {
-            return null;
+            return LyricsFetchResult.Failed;
         }
 
-        if (GetBool(root, "nolyric") || GetBool(root, "uncollected"))
+        if (JsonHelpers.GetBool(root, "nolyric") || JsonHelpers.GetBool(root, "uncollected"))
         {
-            return new NeteaseLyricsResult("", "");
+            return LyricsFetchResult.NoLyrics;
         }
 
         if (!root.TryGetProperty("lrc", out var lrc) || lrc.ValueKind != JsonValueKind.Object)
         {
-            return null;
+            return LyricsFetchResult.Failed;
         }
 
-        var lrcText = GetString(lrc, "lyric");
+        var lrcText = JsonHelpers.GetString(lrc, "lyric");
         if (lrcText is null)
         {
-            return null;
+            return LyricsFetchResult.Failed;
+        }
+
+        if (lrcText.Length == 0)
+        {
+            return LyricsFetchResult.NoLyrics;
         }
 
         var translationText = root.TryGetProperty("tlyric", out var tlyric)
             && tlyric.ValueKind == JsonValueKind.Object
-            ? GetString(tlyric, "lyric") ?? ""
+            ? JsonHelpers.GetString(tlyric, "lyric") ?? ""
             : "";
-        return new NeteaseLyricsResult(lrcText, translationText);
+        return LyricsFetchResult.Found(lrcText, translationText);
     }
 
     private static bool TryGetInt(JsonElement parent, string propertyName, out int value)
-    {
-        if (parent.TryGetProperty(propertyName, out var element)
-            && element.ValueKind == JsonValueKind.Number
-            && element.TryGetInt32(out value))
-        {
-            return true;
-        }
-
-        value = 0;
-        return false;
-    }
-
-    private static bool GetBool(JsonElement parent, string propertyName)
-        => parent.TryGetProperty(propertyName, out var element)
-            && element.ValueKind == JsonValueKind.True;
-
-    private static string? GetString(JsonElement parent, string propertyName)
-        => parent.TryGetProperty(propertyName, out var element)
-            && element.ValueKind == JsonValueKind.String
-            ? element.GetString()
-            : null;
+        => JsonHelpers.TryGetInt(parent, propertyName, out value);
 }

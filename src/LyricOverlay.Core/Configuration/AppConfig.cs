@@ -1,14 +1,5 @@
 namespace LyricOverlay.Core.Configuration;
 
-public static class ElementTypes
-{
-    public const string Cover = "Cover";
-    public const string TitleArtist = "TitleArtist";
-    public const string Progress = "Progress";
-    public const string VerticalLyrics = "VerticalLyrics";
-    public const string KaraokeLine = "KaraokeLine";
-}
-
 /// <summary>
 /// One overlay element instance. Same type may appear multiple times; the overlay
 /// layout and display properties are all derived from these fields.
@@ -18,7 +9,6 @@ public sealed class ElementConfig
     internal const string DefaultFontFamily = "Microsoft YaHei UI";
     internal const string DefaultFontColor = "#FFFFFFFF";
     public const double DefaultLineSpacing = 14;
-    public const string DefaultAlignment = "Center";
     public const double DefaultMaxWidth = 1600;
     public const double DefaultCurrentLineScale = 1.15;
 
@@ -27,9 +17,6 @@ public sealed class ElementConfig
 
     /// <summary>Karaoke only: default color of the not-yet-swept part of the line.</summary>
     public const string DefaultKaraokeRemainingColor = "#FFFFFFFF";
-
-    /// <summary>Karaoke only: default line-change transition.</summary>
-    public const string DefaultKaraokeTransition = "Fade";
 
     /// <summary>Progress only: default width of the optional progress bar, in DIPs.</summary>
     public const double DefaultBarWidth = 400;
@@ -44,7 +31,7 @@ public sealed class ElementConfig
     public const double DefaultTitleWidth = 800;
 
     public string Id { get; set; } = "";
-    public string Type { get; set; } = ElementTypes.TitleArtist;
+    public ElementType Type { get; set; } = ElementType.TitleArtist;
     public bool Visible { get; set; } = true;
     public double X { get; set; }
     public double Y { get; set; }
@@ -64,11 +51,11 @@ public sealed class ElementConfig
     public string FontColor { get; set; } = DefaultFontColor;
 
     /// <summary>Element size in DIPs; 0 means the type's default size.
-    /// Vertical lyrics: the viewport height. Title+artist: the text region width.</summary>
+    /// Title+artist: the text region width.</summary>
     public double Width { get; set; }
 
     /// <summary>Element size in DIPs; 0 means the type's default size.
-    /// Vertical lyrics: the viewport height.</summary>
+    /// Vertical lyrics: the viewport height. Cover: the square side.</summary>
     public double Height { get; set; }
 
     /// <summary>Progress only: whether the thin progress bar renders below the time text.</summary>
@@ -80,9 +67,8 @@ public sealed class ElementConfig
     /// <summary>Vertical lyrics only: spacing between lyric rows, in DIPs.</summary>
     public double LineSpacing { get; set; } = DefaultLineSpacing;
 
-    /// <summary>Vertical lyrics / karaoke / title+artist: "Left", "Center", or "Right".
-    /// Lyrics and title+artist align the text; karaoke sets the sweep direction.</summary>
-    public string Alignment { get; set; } = DefaultAlignment;
+    /// <summary>Vertical lyrics / karaoke / title+artist: text alignment and karaoke sweep direction.</summary>
+    public ElementAlignment Alignment { get; set; } = ElementAlignment.Center;
 
     /// <summary>Vertical lyrics: max lyric width in DIPs (text wraps beyond this).
     /// Karaoke: max line width before truncation.</summary>
@@ -100,8 +86,8 @@ public sealed class ElementConfig
     /// <summary>Karaoke only: color of the not-yet-swept part of the line.</summary>
     public string KaraokeRemainingColor { get; set; } = DefaultKaraokeRemainingColor;
 
-    /// <summary>Karaoke only: line-change transition; "None", "Fade", "SlideUp", or "SlideLeft".</summary>
-    public string KaraokeTransition { get; set; } = DefaultKaraokeTransition;
+    /// <summary>Karaoke only: line-change transition.</summary>
+    public KaraokeTransition KaraokeTransition { get; set; } = KaraokeTransition.Fade;
 }
 
 public sealed class AppConfig

@@ -21,9 +21,7 @@ public sealed class ProgressTrackerTests
 
         Assert.Equal("t1", update.TrackId);
         Assert.Equal(12.5, update.PositionSeconds);
-        Assert.True(update.IsPlaying);
         Assert.True(update.TrackChanged);
-        Assert.False(update.IsSeek);
     }
 
     [Fact]
@@ -45,16 +43,13 @@ public sealed class ProgressTrackerTests
         _clock.MonotonicMs = 0;
         tracker.Update(Snap("t1", 10));
         _clock.MonotonicMs = 1_000;
+        tracker.Update(Snap("t1", 10));
 
-        var update = tracker.Update(Snap("t1", 10));
-
-        Assert.False(update.IsPlaying);
-        Assert.False(update.IsSeek);
         Assert.Equal(10, tracker.PositionSecondsAtMonotonic(5_000), 3);
     }
 
     [Fact]
-    public void MovementAfterPause_ResumesPlayingWithoutSeek()
+    public void MovementAfterPause_ResumesPlaying()
     {
         var tracker = NewTracker();
         _clock.MonotonicMs = 0;
@@ -65,51 +60,47 @@ public sealed class ProgressTrackerTests
 
         var update = tracker.Update(Snap("t1", 10.5));
 
-        Assert.True(update.IsPlaying);
-        Assert.False(update.IsSeek);
+        Assert.False(update.TrackChanged);
+        Assert.Equal(10.5, update.PositionSeconds);
     }
 
     [Fact]
-    public void PositionMovingBackwards_IsReportedAsSeek()
+    public void PositionMovingBackwards_RebaselinesFromNewPosition()
     {
         var tracker = NewTracker();
         _clock.MonotonicMs = 0;
         tracker.Update(Snap("t1", 100));
         _clock.MonotonicMs = 1_000;
+        tracker.Update(Snap("t1", 60));
+        _clock.MonotonicMs = 3_000;
 
-        var update = tracker.Update(Snap("t1", 60));
-
-        Assert.True(update.IsSeek);
-        Assert.True(update.IsPlaying);
-        Assert.Equal(60, update.PositionSeconds);
+        Assert.Equal(62, tracker.PositionSecondsAtMonotonic(3_000), 3);
     }
 
     [Fact]
-    public void LargeForwardJump_IsReportedAsSeek()
+    public void LargeForwardJump_RebaselinesFromNewPosition()
     {
         var tracker = NewTracker();
         _clock.MonotonicMs = 0;
         tracker.Update(Snap("t1", 10));
         _clock.MonotonicMs = 1_000;
+        tracker.Update(Snap("t1", 90));
+        _clock.MonotonicMs = 2_000;
 
-        var update = tracker.Update(Snap("t1", 90));
-
-        Assert.True(update.IsSeek);
-        Assert.Equal(90, update.PositionSeconds);
+        Assert.Equal(91, tracker.PositionSecondsAtMonotonic(2_000), 3);
     }
 
     [Fact]
-    public void NormalPlayback_IsNotReportedAsSeek()
+    public void NormalPlayback_ExtrapolatesFromBaseline()
     {
         var tracker = NewTracker();
         _clock.MonotonicMs = 0;
         tracker.Update(Snap("t1", 10));
         _clock.MonotonicMs = 1_000;
+        tracker.Update(Snap("t1", 11));
+        _clock.MonotonicMs = 2_000;
 
-        var update = tracker.Update(Snap("t1", 11));
-
-        Assert.False(update.IsSeek);
-        Assert.True(update.IsPlaying);
+        Assert.Equal(12, tracker.PositionSecondsAtMonotonic(2_000), 3);
     }
 
     [Fact]
@@ -125,7 +116,6 @@ public sealed class ProgressTrackerTests
         Assert.True(update.TrackChanged);
         Assert.Equal("t2", update.TrackId);
         Assert.Equal(3, update.PositionSeconds);
-        Assert.True(update.IsPlaying);
 
         _clock.MonotonicMs = 2_000;
         Assert.False(tracker.Update(Snap("t2", 4)).TrackChanged);
@@ -143,19 +133,17 @@ public sealed class ProgressTrackerTests
 
         Assert.True(update.TrackChanged);
         Assert.Null(update.TrackId);
-        Assert.False(update.IsPlaying);
         Assert.Equal(0, update.PositionSeconds);
         Assert.Equal(0, tracker.PositionSecondsAtMonotonic(5_000), 3);
     }
 
     [Fact]
-    public void NoTrack_ReportsNotPlayingZeroPosition()
+    public void NoTrack_ReportsZeroPosition()
     {
         var tracker = NewTracker();
         var update = tracker.Update(Snap(null, 0));
 
         Assert.Null(update.TrackId);
-        Assert.False(update.IsPlaying);
         Assert.Equal(0, update.PositionSeconds);
     }
 

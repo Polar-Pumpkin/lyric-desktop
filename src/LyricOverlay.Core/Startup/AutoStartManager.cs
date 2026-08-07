@@ -31,9 +31,6 @@ public sealed class AutoStartManager
         _commandProvider = commandProvider;
     }
 
-    /// <summary>Whether a Run entry currently exists under the given name.</summary>
-    public bool IsEnabled(string name) => _store.Read(name) is not null;
-
     /// <summary>Writes or removes the Run entry according to <paramref name="enabled"/>.</summary>
     public void Apply(string name, bool enabled)
     {

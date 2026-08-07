@@ -1,12 +1,13 @@
 using System.Net;
 using LyricOverlay.Core.Lyrics;
+using static LyricOverlay.Core.Tests.HttpTestHelpers;
 
 namespace LyricOverlay.Core.Tests;
 
 public sealed class LrclibLyricsClientTests
 {
     [Fact]
-    public async Task GetLyricsAsync_ExactGetHit_ReturnsSyncedLyrics()
+    public async Task GetLyricsAsync_ExactGetHit_ReturnsFound()
     {
         var client = MakeClient(request =>
         {
@@ -21,9 +22,9 @@ public sealed class LrclibLyricsClientTests
                 """);
         });
 
-        var result = await client.GetLyricsAsync("Beyond", "海阔天空", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("Beyond", "海阔天空"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
         Assert.Equal("[00:10.00]海阔天空", result.LrcText);
     }
 
@@ -46,9 +47,9 @@ public sealed class LrclibLyricsClientTests
                 """);
         });
 
-        var result = await client.GetLyricsAsync("Beyond", "海阔天空", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("Beyond", "海阔天空"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
         Assert.Equal("[00:10.00]天空", result.LrcText);
     }
 
@@ -71,14 +72,14 @@ public sealed class LrclibLyricsClientTests
                 """);
         });
 
-        var result = await client.GetLyricsAsync("Beyond", "海阔天空", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("Beyond", "海阔天空"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
         Assert.Equal("[00:10.00]天空", result.LrcText);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_SearchCandidatesAllMismatched_ReturnsNull()
+    public async Task GetLyricsAsync_SearchCandidatesAllMismatched_ReturnsNoLyrics()
     {
         var client = MakeClient(request =>
             request.RequestUri!.PathAndQuery.StartsWith("/api/get")
@@ -89,10 +90,9 @@ public sealed class LrclibLyricsClientTests
                       { "id": 2, "trackName": "Hello", "artistName": "Beyond", "syncedLyrics": "[00:10.00]y" }
                     ]
                     """));
+        var result = await client.GetLyricsAsync(Track("Beyond", "海阔天空"), CancellationToken.None);
 
-        var result = await client.GetLyricsAsync("Beyond", "海阔天空", CancellationToken.None);
-
-        Assert.Null(result);
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
     }
 
     [Fact]
@@ -104,9 +104,9 @@ public sealed class LrclibLyricsClientTests
             ]
             """));
 
-        var result = await client.GetLyricsAsync("Beyond", "海阔天空", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("Beyond", "海阔天空"), CancellationToken.None);
 
-        Assert.Null(result);
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
     }
 
     [Fact]
@@ -121,9 +121,9 @@ public sealed class LrclibLyricsClientTests
                     ]
                     """));
 
-        var result = await client.GetLyricsAsync("BEYOND", "海阔天空【现场版】", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("BEYOND", "海阔天空【现场版】"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
     }
 
     [Fact]
@@ -135,9 +135,9 @@ public sealed class LrclibLyricsClientTests
             ]
             """));
 
-        var result = await client.GetLyricsAsync("", "海阔天空", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("", "海阔天空"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
     }
 
     [Fact]
@@ -152,7 +152,9 @@ public sealed class LrclibLyricsClientTests
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        Assert.Null(await client.GetLyricsAsync("Beyond & Co", "海阔 天空", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("Beyond & Co", "海阔 天空"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
     }
 
     [Fact]
@@ -174,9 +176,9 @@ public sealed class LrclibLyricsClientTests
                 """);
         });
 
-        var result = await client.GetLyricsAsync("Beyond", "海阔天空", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("Beyond", "海阔天空"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
         Assert.Equal("[00:10.00]right", result.LrcText);
     }
 
@@ -192,9 +194,9 @@ public sealed class LrclibLyricsClientTests
                     ]
                     """));
 
-        var result = await client.GetLyricsAsync("Eagles", "Hotel California", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("Eagles", "Hotel California"), CancellationToken.None);
 
-        Assert.NotNull(result);
+        Assert.Equal(LyricsFetchStatus.Found, result.Status);
     }
 
     [Fact]
@@ -209,9 +211,9 @@ public sealed class LrclibLyricsClientTests
                     ]
                     """));
 
-        var result = await client.GetLyricsAsync("Beyond", "爱", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("Beyond", "爱"), CancellationToken.None);
 
-        Assert.Null(result);
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
     }
 
     [Fact]
@@ -222,18 +224,19 @@ public sealed class LrclibLyricsClientTests
                 ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
 
-        var result = await client.GetLyricsAsync("a", "b", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("a", "b"), CancellationToken.None);
 
-        Assert.NotNull(result);
-        Assert.True(result.Failed);
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
-    public async Task GetLyricsAsync_404NotFound_ReturnsNull()
+    public async Task GetLyricsAsync_404NotFound_ReturnsNoLyrics()
     {
         var client = MakeClient(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
 
-        Assert.Null(await client.GetLyricsAsync("a", "b", CancellationToken.None));
+        var result = await client.GetLyricsAsync(Track("a", "b"), CancellationToken.None);
+
+        Assert.Equal(LyricsFetchStatus.NoLyrics, result.Status);
     }
 
     [Fact]
@@ -241,10 +244,9 @@ public sealed class LrclibLyricsClientTests
     {
         var client = MakeClient(_ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
 
-        var result = await client.GetLyricsAsync("a", "b", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("a", "b"), CancellationToken.None);
 
-        Assert.NotNull(result);
-        Assert.True(result.Failed);
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
@@ -252,10 +254,9 @@ public sealed class LrclibLyricsClientTests
     {
         var client = MakeClient(_ => JsonResponse("{ not json"));
 
-        var result = await client.GetLyricsAsync("a", "b", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("a", "b"), CancellationToken.None);
 
-        Assert.NotNull(result);
-        Assert.True(result.Failed);
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
@@ -263,10 +264,9 @@ public sealed class LrclibLyricsClientTests
     {
         var client = MakeClient(_ => throw new HttpRequestException("connection refused"));
 
-        var result = await client.GetLyricsAsync("a", "b", CancellationToken.None);
+        var result = await client.GetLyricsAsync(Track("a", "b"), CancellationToken.None);
 
-        Assert.NotNull(result);
-        Assert.True(result.Failed);
+        Assert.Equal(LyricsFetchStatus.Failed, result.Status);
     }
 
     [Fact]
@@ -277,30 +277,15 @@ public sealed class LrclibLyricsClientTests
         cts.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            async () => await client.GetLyricsAsync("a", "b", cts.Token));
+            async () => await client.GetLyricsAsync(Track("a", "b"), cts.Token));
     }
+
+    private static LyricsTrack Track(string artist, string title) => new("id", title, artist);
 
     private static LrclibLyricsClient MakeClient(Func<HttpRequestMessage, HttpResponseMessage> handler)
     {
         var inner = new FakeHttpMessageHandler(handler);
         var http = new HttpClient(inner) { BaseAddress = new Uri(LrclibLyricsClient.DefaultBaseAddress) };
         return new LrclibLyricsClient(http);
-    }
-
-    private static HttpResponseMessage JsonResponse(string json)
-        => new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
-        };
-
-    private sealed class FakeHttpMessageHandler : HttpMessageHandler
-    {
-        private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
-
-        public FakeHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) => _handler = handler;
-
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(_handler(request));
     }
 }

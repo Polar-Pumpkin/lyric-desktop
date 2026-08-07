@@ -168,8 +168,8 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase
         var brush = ParseColor(Config.FontColor);
         var alignment = Config.Alignment switch
         {
-            "Left" => TextAlignment.Left,
-            "Right" => TextAlignment.Right,
+            ElementAlignment.Left => TextAlignment.Left,
+            ElementAlignment.Right => TextAlignment.Right,
             _ => TextAlignment.Center,
         };
 

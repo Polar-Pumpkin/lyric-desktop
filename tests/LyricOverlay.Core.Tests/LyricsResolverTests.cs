@@ -1,6 +1,7 @@
 using System.Net;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.YesPlayMusic;
+using static LyricOverlay.Core.Tests.HttpTestHelpers;
 
 namespace LyricOverlay.Core.Tests;
 
@@ -45,7 +46,6 @@ public sealed class LyricsResolverTests : IDisposable
         var line = Assert.Single(resolution.Document.Lines);
         Assert.Equal("海阔天空", line.Text);
         Assert.Equal("Boundless", line.Translation);
-        Assert.Equal("netease", resolution.Document.Source);
         Assert.Equal(1, _requestCount);
     }
 
@@ -112,7 +112,6 @@ public sealed class LyricsResolverTests : IDisposable
         Assert.False(resolution.Failed);
         Assert.False(resolution.FromCache);
         Assert.NotNull(resolution.Document);
-        Assert.Equal("lrclib", resolution.Document.Source);
         Assert.Equal("海阔天空", Assert.Single(resolution.Document.Lines).Text);
         Assert.Equal(2, _requestCount);
     }
@@ -129,7 +128,7 @@ public sealed class LyricsResolverTests : IDisposable
         var resolution = await resolver.ResolveAsync(Track("123"), Now, CancellationToken.None);
 
         Assert.False(resolution.Failed);
-        Assert.Equal("lrclib", resolution.Document!.Source);
+        Assert.Equal("海阔天空", Assert.Single(resolution.Document!.Lines).Text);
 
         var cached = await resolver.ResolveAsync(Track("123"), Now.AddMinutes(1), CancellationToken.None);
         Assert.True(cached.FromCache);
@@ -233,7 +232,7 @@ public sealed class LyricsResolverTests : IDisposable
 
         Assert.False(resolution.Failed);
         Assert.NotNull(resolution.Document);
-        Assert.Equal("manual", resolution.Document.Source);
+        Assert.Equal("手动歌词", Assert.Single(resolution.Document.Lines).Text);
         Assert.Equal(0, _requestCount);
     }
 
@@ -265,7 +264,7 @@ public sealed class LyricsResolverTests : IDisposable
         _neteaseHandler = _ => JsonResponse("""{ "lrc": { "lyric": "[00:10.00]auto" } }""");
         var resolution = await resolver.ResolveAsync(Track("123"), Now, CancellationToken.None);
 
-        Assert.Equal("netease", resolution.Document!.Source);
+        Assert.Equal("auto", Assert.Single(resolution.Document!.Lines).Text);
     }
 
     [Fact]
@@ -277,24 +276,25 @@ public sealed class LyricsResolverTests : IDisposable
         _neteaseHandler = _ => JsonResponse("""{ "lrc": { "lyric": "[00:10.00]b" } }""");
         var resolution = await resolver.ResolveAsync(Track("B"), Now, CancellationToken.None);
 
-        Assert.Equal("netease", resolution.Document!.Source);
+        Assert.Equal("b", Assert.Single(resolution.Document!.Lines).Text);
     }
 
     [Fact]
     public async Task ManualLyrics_SurviveResolverRecreation()
     {
         var cache = new LyricCache(_dir, TimeSpan.FromDays(30));
-        var http1 = new HttpClient(new FakeHttpMessageHandler(_ => throw new InvalidOperationException("no request expected")));
+        var http1 = new HttpClient(new FakeHttpMessageHandler(
+            (Func<HttpRequestMessage, HttpResponseMessage>)(_ => throw new InvalidOperationException("no request expected"))));
         var firstResolver = new LyricsResolver(cache, new NeteaseLyricsClient(http1), new LrclibLyricsClient(http1));
         firstResolver.ApplyManualLyrics("123", "[00:10.00]persist", Now);
 
-        var http2 = new HttpClient(new FakeHttpMessageHandler(_ => throw new InvalidOperationException("no request expected")));
+        var http2 = new HttpClient(new FakeHttpMessageHandler(
+            (Func<HttpRequestMessage, HttpResponseMessage>)(_ => throw new InvalidOperationException("no request expected"))));
         var secondResolver = new LyricsResolver(cache, new NeteaseLyricsClient(http2), new LrclibLyricsClient(http2));
         var resolution = await secondResolver.ResolveAsync(Track("123"), Now.AddDays(1), CancellationToken.None);
 
         Assert.False(resolution.Failed);
-        Assert.Equal("manual", resolution.Document!.Source);
-        Assert.Equal("persist", Assert.Single(resolution.Document.Lines).Text);
+        Assert.Equal("persist", Assert.Single(resolution.Document!.Lines).Text);
     }
 
     private LyricsResolver MakeResolver()
@@ -309,22 +309,5 @@ public sealed class LyricsResolverTests : IDisposable
         var http = new HttpClient(inner) { BaseAddress = new Uri(PlayerApiClient.DefaultBaseAddress) };
         var cache = new LyricCache(_dir, TimeSpan.FromDays(30));
         return new LyricsResolver(cache, new NeteaseLyricsClient(http), new LrclibLyricsClient(http));
-    }
-
-    private static HttpResponseMessage JsonResponse(string json)
-        => new(HttpStatusCode.OK)
-        {
-            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
-        };
-
-    private sealed class FakeHttpMessageHandler : HttpMessageHandler
-    {
-        private readonly Func<HttpRequestMessage, HttpResponseMessage> _handler;
-
-        public FakeHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) => _handler = handler;
-
-        protected override Task<HttpResponseMessage> SendAsync(
-            HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromResult(_handler(request));
     }
 }

@@ -1,9 +1,9 @@
 ﻿using System.IO;
-using System.Net.Http;
 using System.Windows;
 using System.Windows.Forms;
 using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Imaging;
+using LyricOverlay.Core.Infrastructure;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Startup;
@@ -19,19 +19,6 @@ public partial class App : Application
     private const string SingleInstanceMutexName = @"Local\LyricOverlay.SingleInstance";
     private const string WakeEventName = @"Local\LyricOverlay.WakeEvent";
     private const string AutoStartValueName = "LyricOverlay";
-
-    /// <summary>
-    /// Multiplier from the raw position unit reported by YPM's /player endpoint to seconds.
-    /// Measured with a real curl on 2026-08-06: "progress" is in seconds (e.g. 9.900156),
-    /// so the scale stays 1.0.
-    /// </summary>
-    internal const double ProgressPositionToSecondsScale = 1.0;
-
-    /// <summary>
-    /// Multiplier from the raw track duration to seconds. Measured with the same curl:
-    /// "currentTrack.dt" is Netease milliseconds (e.g. 167080 for a 2:47 track).
-    /// </summary>
-    internal const double DurationToSecondsScale = 0.001;
 
     private Mutex? _mutex;
     private bool _ownsMutex;
@@ -69,9 +56,9 @@ public partial class App : Application
             autoStartManager.Apply(AutoStartValueName, true);
         }
 
-        var http = new HttpClient();
+        var http = HttpClientFactory.Create(PlayerApiClient.DefaultBaseAddress);
         var client = new PlayerApiClient(http);
-        var tracker = new ProgressTracker(SystemClock.Instance, ProgressPositionToSecondsScale);
+        var tracker = new ProgressTracker(SystemClock.Instance, PlayerApiScales.PositionToSecondsScale);
         var lyricsResolver = new LyricsResolver(
             new LyricCache(LyricCachePath, LyricCacheTtl),
             new NeteaseLyricsClient(http),
