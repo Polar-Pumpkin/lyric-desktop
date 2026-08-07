@@ -28,6 +28,10 @@ public abstract class OverlayVisual
 
     private bool _dragging;
     private Point _dragStart;
+    private double _dragOriginX;
+    private double _dragOriginY;
+    private double _renderedLeft;
+    private double _renderedTop;
 
     private bool _resizing;
     private Point _resizeStart;
@@ -109,9 +113,11 @@ public abstract class OverlayVisual
             x -= AnchorFraction * Root.ActualWidth;
         }
 
+        _renderedLeft = x;
+        _renderedTop = Config.Y;
         _lastPositionedWidth = Root.ActualWidth;
-        Canvas.SetLeft(Root, x);
-        Canvas.SetTop(Root, Config.Y);
+        Canvas.SetLeft(Root, _renderedLeft);
+        Canvas.SetTop(Root, _renderedTop);
     }
 
     /// <summary>
@@ -190,6 +196,8 @@ public abstract class OverlayVisual
         e.Handled = true;
         _dragging = true;
         _dragStart = e.GetPosition(_canvas);
+        _dragOriginX = _renderedLeft;
+        _dragOriginY = _renderedTop;
         HideGuides();
         Root.CaptureMouse();
     }
@@ -203,14 +211,13 @@ public abstract class OverlayVisual
 
         var current = e.GetPosition(_canvas);
         var delta = current - _dragStart;
-        var rawLeft = Canvas.GetLeft(Root) + delta.X;
-        var rawTop = Canvas.GetTop(Root) + delta.Y;
-        var (snapX, snapY, guideX, guideY) = ComputeSnap(rawLeft, rawTop);
+        var targetLeft = _dragOriginX + delta.X;
+        var targetTop = _dragOriginY + delta.Y;
+        var (snapX, snapY, guideX, guideY) = ComputeSnap(targetLeft, targetTop);
 
-        var x = Clamp(
-            rawLeft + snapX + (PositionAnchorsToAlignment ? AnchorFraction * Root.ActualWidth : 0),
-            MinAnchorX(), MaxAnchorX());
-        var y = Clamp(rawTop + snapY, 0, Math.Max(0, _canvas.ActualHeight - Root.ActualHeight));
+        var anchorOffset = PositionAnchorsToAlignment ? AnchorFraction * Root.ActualWidth : 0;
+        var x = Clamp(targetLeft + snapX + anchorOffset, MinAnchorX(), MaxAnchorX());
+        var y = Clamp(targetTop + snapY, 0, Math.Max(0, _canvas.ActualHeight - Root.ActualHeight));
         Config.X = x;
         Config.Y = y;
         ApplyPosition();
@@ -220,13 +227,15 @@ public abstract class OverlayVisual
     /// <summary>
     /// Computes the horizontal/vertical snap adjustments and the guide positions for the
     /// element at the given rendered top-left, against the canvas edges, the canvas center,
-    /// and the edges/centers of the other visible elements.
+    /// and the edges/centers of the other visible elements. The snap is recomputed from the
+    /// drag target every move, so it sticks while within the threshold and releases without
+    /// a jump once the pointer leaves it.
     /// </summary>
     private (double DeltaX, double DeltaY, double? GuideX, double? GuideY) ComputeSnap(double left, double top)
     {
         var width = Root.ActualWidth;
         var height = Root.ActualHeight;
-        if (width <= 0 || height <= 0)
+        if (width <= 0 || height <= 0 || _canvas.ActualWidth <= 0 || _canvas.ActualHeight <= 0)
         {
             return (0, 0, null, null);
         }

@@ -754,6 +754,7 @@ public partial class MainWindow : Window
         else if (isKaraoke)
         {
             AlignmentCombo.SelectedIndex = Math.Max(0, Array.IndexOf(AlignmentValues, visual.Config.Alignment));
+            KaraokeTransitionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeTransitionValues, visual.Config.KaraokeTransition));
             KaraokeColorBox.Text = visual.Config.KaraokeColor;
             UpdateColorSwatch(KaraokeColorSwatch, visual.Config.KaraokeColor);
             KaraokeRemainingColorBox.Text = visual.Config.KaraokeRemainingColor;
@@ -998,6 +999,17 @@ public partial class MainWindow : Window
 
     private void KaraokeMaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitMaxWidthValue(KaraokeMaxWidthSlider, KaraokeMaxWidthValueText);
+
+    private void KaraokeTransitionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (KaraokeTransitionCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var value = KaraokeTransitionValues[KaraokeTransitionCombo.SelectedIndex];
+        CommitSelectedConfig(selected => selected.Config.KaraokeTransition = value);
+    }
 
     private void MaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitMaxWidthValue(MaxWidthSlider, MaxWidthValueText);
@@ -1281,6 +1293,8 @@ public partial class MainWindow : Window
     private static readonly string[] AlignmentValues = { "Left", "Center", "Right" };
 
     private static readonly string[] FontWeightValues = { "Normal", "Light", "SemiBold", "Bold" };
+
+    private static readonly string[] KaraokeTransitionValues = { "None", "Fade", "SlideUp", "SlideLeft" };
 
     private static readonly PresetPosition[] PresetPositions =
     {

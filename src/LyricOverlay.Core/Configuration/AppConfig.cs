@@ -28,6 +28,9 @@ public sealed class ElementConfig
     /// <summary>Karaoke only: default color of the not-yet-swept part of the line.</summary>
     public const string DefaultKaraokeRemainingColor = "#FFFFFFFF";
 
+    /// <summary>Karaoke only: default line-change transition.</summary>
+    public const string DefaultKaraokeTransition = "Fade";
+
     /// <summary>Progress only: default width of the optional progress bar, in DIPs.</summary>
     public const double DefaultBarWidth = 400;
 
@@ -96,6 +99,9 @@ public sealed class ElementConfig
 
     /// <summary>Karaoke only: color of the not-yet-swept part of the line.</summary>
     public string KaraokeRemainingColor { get; set; } = DefaultKaraokeRemainingColor;
+
+    /// <summary>Karaoke only: line-change transition; "None", "Fade", "SlideUp", or "SlideLeft".</summary>
+    public string KaraokeTransition { get; set; } = DefaultKaraokeTransition;
 }
 
 public sealed class AppConfig

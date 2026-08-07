@@ -260,6 +260,17 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <TextBlock Text="切换动画" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                            <ComboBox x:Name="KaraokeTransitionCombo" Width="180"
+                                      SelectionChanged="KaraokeTransitionCombo_SelectionChanged">
+                                <ComboBoxItem Content="无" Tag="None" />
+                                <ComboBoxItem Content="淡入" Tag="Fade" />
+                                <ComboBoxItem Content="上滑" Tag="SlideUp" />
+                                <ComboBoxItem Content="左滑" Tag="SlideLeft" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
                             <Slider x:Name="KaraokeMaxWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinMaxWidth}"
                                     Maximum="{x:Static core:ElementResizePolicy.MaxMaxWidth}" Width="130"

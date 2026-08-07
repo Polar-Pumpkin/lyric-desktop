@@ -91,6 +91,52 @@ public sealed class LrcParserTests
     }
 
     [Fact]
+    public void Parse_TranslationMatchedByTimestamp_WhenPrimaryHasExtraLeadingLines()
+    {
+        var lines = LrcParser.Parse(
+            "[00:00.00]（前奏）\n[00:10.00]第一句\n[00:20.00]第二句",
+            "[00:10.00]First line\n[00:20.00]Second line");
+
+        Assert.Equal(3, lines.Count);
+        Assert.Equal("（前奏）", lines[0].Text);
+        Assert.Null(lines[0].Translation);
+        Assert.Equal("First line", lines[1].Translation);
+        Assert.Equal("Second line", lines[2].Translation);
+    }
+
+    [Fact]
+    public void Parse_TranslationTimestampDrift_StillMatchesNearestLine()
+    {
+        var lines = LrcParser.Parse(
+            "[00:10.00]第一句\n[00:20.00]第二句",
+            "[00:10.30]First line\n[00:19.80]Second line");
+
+        Assert.Equal("First line", lines[0].Translation);
+        Assert.Equal("Second line", lines[1].Translation);
+    }
+
+    [Fact]
+    public void Parse_TranslationFarOutsideTolerance_IsIgnored()
+    {
+        var lines = LrcParser.Parse(
+            "[00:10.00]第一句\n[00:20.00]第二句",
+            "[05:00.00]Way off");
+
+        Assert.Equal(2, lines.Count);
+        Assert.All(lines, line => Assert.Null(line.Translation));
+    }
+
+    [Fact]
+    public void Parse_CreditLines_AreDropped()
+    {
+        var lines = LrcParser.Parse(
+            "[00:00.00]作词：周杰伦\n[00:00.00]作曲 : 周杰伦\n[00:00.00]编曲：某某\n[00:10.00]text");
+
+        var line = Assert.Single(lines);
+        Assert.Equal("text", line.Text);
+    }
+
+    [Fact]
     public void Parse_TranslationFewerLinesThanPrimary_LeavesRemainingNull()
     {
         var lines = LrcParser.Parse("[00:10.00]a\n[00:20.00]b", "[00:10.00]A");

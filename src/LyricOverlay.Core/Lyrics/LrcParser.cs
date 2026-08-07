@@ -12,11 +12,20 @@ public sealed record LyricLine(double TimeSeconds, string Text, string? Translat
 /// Parses LRC lyrics text: <c>[mm:ss.xx]</c> timestamps (also <c>[mm:ss]</c>, milliseconds
 /// precision, and hour-long durations), <c>[offset:+/-ms]</c> corrections, one line carrying
 /// multiple timestamps (expanded into one line per timestamp), and optional translation text
-/// merged onto primary lines by line order. Malformed input is tolerated: lines without a
-/// parseable timestamp keep their text (no time), blank lines and metadata tags are dropped.
+/// merged onto primary lines by matching timestamps. Malformed input is tolerated: lines
+/// without a parseable timestamp, blank lines, metadata tags and credit lines (作词/作曲/
+/// 演唱 etc.) are dropped.
 /// </summary>
 public static class LrcParser
 {
+    /// <summary>
+    /// Tolerance for matching a translation line to a primary line by time, in seconds.
+    /// Timestamps of the original and translation documents can drift slightly, and the
+    /// original may carry extra leading lines, so translations are matched to the nearest
+    /// primary line within this window instead of by line order.
+    /// </summary>
+    private const double TranslationMatchTolerance = 0.5;
+
     private static readonly Regex TimestampPattern = new(
         @"\[(\d+):(\d{1,2})(?::(\d{1,2}))?(?:\.(\d{1,3}))?\]",
         RegexOptions.Compiled);
@@ -25,17 +34,49 @@ public static class LrcParser
         @"\[offset:([+-]?\d+)\]",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
+    /// <summary>Lines that look like credit/attribution rather than lyrics (作词：xx etc.).</summary>
+    private static readonly Regex CreditLinePattern = new(
+        @"^(作词|作曲|编曲|制作人?|监制|演唱|原唱|翻唱|词曲|混音|录音|母带|和声|统筹|企划|出品|发行|版权|词|曲|OP|SP)[:：\s]",
+        RegexOptions.Compiled);
+
     public static IReadOnlyList<LyricLine> Parse(string? lrcText, string? translationText = null)
     {
         var primary = ParseLines(lrcText);
-        var translations = ParseLines(translationText);
-
-        for (var i = 0; i < primary.Count && i < translations.Count; i++)
+        if (!string.IsNullOrEmpty(translationText))
         {
-            primary[i] = primary[i] with { Translation = translations[i].Text };
+            MergeTranslations(primary, ParseLines(translationText));
         }
 
         return primary;
+    }
+
+    /// <summary>
+    /// Merges translation lines onto the primary lines they match by time, within
+    /// <see cref="TranslationMatchTolerance"/>. Matching by timestamp (rather than line
+    /// order) keeps translations aligned when the original document carries extra leading
+    /// lines such as artist/composer credits, or when the two documents' timestamps drift.
+    /// </summary>
+    private static void MergeTranslations(List<LyricLine> primary, List<LyricLine> translations)
+    {
+        foreach (var translation in translations)
+        {
+            var bestIndex = -1;
+            var bestDistance = TranslationMatchTolerance;
+            for (var i = 0; i < primary.Count; i++)
+            {
+                var distance = Math.Abs(primary[i].TimeSeconds - translation.TimeSeconds);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestIndex = i;
+                }
+            }
+
+            if (bestIndex >= 0)
+            {
+                primary[bestIndex] = primary[bestIndex] with { Translation = translation.Text };
+            }
+        }
     }
 
     private static List<LyricLine> ParseLines(string? text)
@@ -67,14 +108,14 @@ public static class LrcParser
                 content = content.Replace(match.Value, "");
             }
 
-            if (string.IsNullOrWhiteSpace(content))
+            if (string.IsNullOrWhiteSpace(content) || CreditLinePattern.IsMatch(content.Trim()))
             {
                 continue;
             }
 
             foreach (Match match in matches)
             {
-                lines.Add(new LyricLine(Math.Max(0, TimestampSeconds(match) + offsetSeconds), content, null));
+                lines.Add(new LyricLine(Math.Max(0, TimestampSeconds(match) + offsetSeconds), content.Trim(), null));
             }
         }
 
