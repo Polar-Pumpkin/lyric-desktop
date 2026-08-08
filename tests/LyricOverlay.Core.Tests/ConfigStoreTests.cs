@@ -747,6 +747,33 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveThenLoad_RoundTripsElementShadowSetting()
+    {
+        var config = AppConfig.CreateDefault();
+        config.ShowElementShadow = false;
+
+        _store.Save(config);
+
+        Assert.False(_store.Load().ShowElementShadow);
+    }
+
+    [Fact]
+    public void SaveThenLoad_RoundTripsElementOutlineSettings()
+    {
+        var config = AppConfig.CreateDefault();
+        config.ShowElementOutline = false;
+        config.ElementOutlineColor = "#FF112233";
+        config.ElementOutlineThickness = 3.5;
+
+        _store.Save(config);
+        var loaded = _store.Load();
+
+        Assert.False(loaded.ShowElementOutline);
+        Assert.Equal("#FF112233", loaded.ElementOutlineColor);
+        Assert.Equal(3.5, loaded.ElementOutlineThickness);
+    }
+
+    [Fact]
     public void Load_WhenGlobalSettingsMissing_UsesDefaults()
     {
         File.WriteAllText(_store.Path, """{ "version": 1, "elements": [] }""");
@@ -755,6 +782,10 @@ public sealed class ConfigStoreTests : IDisposable
 
         Assert.Equal("", config.TargetDisplayDeviceName);
         Assert.True(config.ShowTranslation);
+        Assert.True(config.ShowElementShadow);
+        Assert.True(config.ShowElementOutline);
+        Assert.Equal("#FF000000", config.ElementOutlineColor);
+        Assert.Equal(2, config.ElementOutlineThickness);
         Assert.False(config.AutoStart);
         Assert.False(config.Seeded);
     }

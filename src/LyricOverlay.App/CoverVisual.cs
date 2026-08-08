@@ -86,6 +86,16 @@ public sealed class CoverVisual : OverlayVisual<CoverConfig>
         var height = Config.Height > 0 ? Config.Height : DefaultSize;
         _frame.Width = width;
         _frame.Height = height;
+        if (GlobalShowOutline && OutlineThickness > 0)
+        {
+            _frame.BorderBrush = new SolidColorBrush(OutlineColor);
+            _frame.BorderThickness = new Thickness(OutlineThickness);
+        }
+        else
+        {
+            _frame.BorderBrush = null;
+            _frame.BorderThickness = new Thickness(0);
+        }
     }
 
     private async Task LoadAsync(string url, int generation)

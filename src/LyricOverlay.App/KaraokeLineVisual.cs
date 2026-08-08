@@ -27,8 +27,8 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
 
     private readonly StackPanel _stack;
     private readonly TranslateTransform _stackTransform;
-    private readonly TextBlock _lineText;
-    private readonly TextBlock _translationText;
+    private readonly StrokedTextBlock _lineText;
+    private readonly StrokedTextBlock _translationText;
     private readonly GradientStop[] _stops;
     private Color _completedColor;
     private Color _remainingColor;
@@ -40,12 +40,12 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
     public KaraokeLineVisual(KaraokeLineConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
-        _lineText = new TextBlock
+        _lineText = new StrokedTextBlock
         {
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
         };
-        _translationText = new TextBlock
+        _translationText = new StrokedTextBlock
         {
             TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap,
@@ -149,6 +149,8 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
         _translationText.Foreground = ParseColor(Config.FontColor);
         _translationText.Opacity = 0.75;
         _translationText.TextAlignment = _lineText.TextAlignment;
+        ApplyTextOutline(_lineText);
+        ApplyTextOutline(_translationText);
 
         _completedColor = ((SolidColorBrush)ParseColor(Config.KaraokeColor)).Color;
         _remainingColor = ((SolidColorBrush)ParseColor(Config.KaraokeRemainingColor)).Color;

@@ -24,20 +24,20 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
     protected static readonly FontFamily IconFontFamily = new("Segoe MDL2 Assets");
 
     protected readonly Grid BarContent;
-    protected readonly TextBlock BarTopText;
-    protected readonly TextBlock BarLeftText;
-    protected readonly TextBlock BarRightText;
-    protected readonly TextBlock BarBottomText;
+    protected readonly StrokedTextBlock BarTopText;
+    protected readonly StrokedTextBlock BarLeftText;
+    protected readonly StrokedTextBlock BarRightText;
+    protected readonly StrokedTextBlock BarBottomText;
     protected readonly Border BarTrack;
     protected readonly Border BarFill;
 
     protected readonly Grid RingContent;
-    protected readonly TextBlock RingTopText;
-    protected readonly TextBlock RingLeftText;
-    protected readonly TextBlock RingRightText;
-    protected readonly TextBlock RingBottomText;
+    protected readonly StrokedTextBlock RingTopText;
+    protected readonly StrokedTextBlock RingLeftText;
+    protected readonly StrokedTextBlock RingRightText;
+    protected readonly StrokedTextBlock RingBottomText;
     protected readonly Grid RingBox;
-    protected readonly TextBlock RingCenterText;
+    protected readonly StrokedTextBlock RingCenterText;
     protected readonly Path RingTrack;
     protected readonly Path RingFill;
 
@@ -88,6 +88,7 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
             text.FontStyle = BuildFontStyle(config);
             text.FontSize = config.FontSize;
             text.Foreground = ParseColor(config.FontColor);
+            ApplyTextOutline(text);
         }
 
         var spacing = config.TextSpacing;
@@ -133,14 +134,13 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
             BarFill.Width = ratio * BarTrack.Width;
         }
     }
-
     /// <summary>
-    /// Sets a volume row's content: the row string comes from the planner, and the icon glyph
-    /// inside it renders with the Segoe MDL2 Assets font while the rest keeps the element font.
+    /// Sets a volume row's content: rows mixing the Segoe MDL2 icon glyph with element-font
+    /// text go through inlines (and skip the outline, whose single-font geometry would not
+    /// match the icon); plain text rows use <see cref="Text"/> and keep the outline.
     /// </summary>
-    protected void SetVolumeRow(TextBlock block, string? text, string iconGlyph)
+    protected void SetVolumeRow(StrokedTextBlock block, string? text, string iconGlyph)
     {
-        block.Inlines.Clear();
         if (text is null)
         {
             block.Visibility = Visibility.Collapsed;
@@ -148,16 +148,20 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         }
 
         var iconIndex = text.IndexOf(iconGlyph, StringComparison.Ordinal);
+        if (iconIndex < 0)
+        {
+            block.Text = text;
+            block.Visibility = Visibility.Visible;
+            return;
+        }
+
+        block.Inlines.Clear();
         if (iconIndex > 0)
         {
             block.Inlines.Add(new Run(text[..iconIndex]));
         }
 
-        if (iconIndex >= 0)
-        {
-            block.Inlines.Add(new Run(iconGlyph) { FontFamily = IconFontFamily });
-        }
-
+        block.Inlines.Add(new Run(iconGlyph) { FontFamily = IconFontFamily });
         var afterIcon = iconIndex + iconGlyph.Length;
         if (afterIcon < text.Length)
         {
@@ -167,7 +171,7 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         block.Visibility = Visibility.Visible;
     }
 
-    private IEnumerable<TextBlock> AllRowTextBlocks()
+    private IEnumerable<StrokedTextBlock> AllRowTextBlocks()
     {
         yield return BarTopText;
         yield return BarLeftText;
@@ -182,7 +186,7 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
 
     /// <summary>Bar-style content: top row, bar with left/right rows flush at its ends, bottom row.</summary>
     private static Grid BuildBarContent(
-        out TextBlock topText, out TextBlock leftText, out TextBlock rightText, out TextBlock bottomText,
+        out StrokedTextBlock topText, out StrokedTextBlock leftText, out StrokedTextBlock rightText, out StrokedTextBlock bottomText,
         out Border track, out Border fill)
     {
         topText = NewText(HorizontalAlignment.Center);
@@ -207,8 +211,8 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
 
     /// <summary>Ring-style content: top row, ring with left/right rows, center overlay, bottom row.</summary>
     private static Grid BuildRingContent(
-        out TextBlock topText, out TextBlock leftText, out TextBlock rightText, out TextBlock bottomText,
-        out Grid box, out TextBlock centerText, out Path track, out Path fill)
+        out StrokedTextBlock topText, out StrokedTextBlock leftText, out StrokedTextBlock rightText, out StrokedTextBlock bottomText,
+        out Grid box, out StrokedTextBlock centerText, out Path track, out Path fill)
     {
         topText = NewText(HorizontalAlignment.Center);
         leftText = NewText(HorizontalAlignment.Left, VerticalAlignment.Center);
@@ -256,13 +260,13 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         return band;
     }
 
-    protected static TextBlock NewText(HorizontalAlignment horizontal, VerticalAlignment? vertical = null) => new()
-    {
-        HorizontalAlignment = horizontal,
-        VerticalAlignment = vertical ?? VerticalAlignment.Top,
-        TextTrimming = TextTrimming.CharacterEllipsis,
-    };
-
+    protected static StrokedTextBlock NewText(HorizontalAlignment horizontal, VerticalAlignment? vertical = null)
+        => new()
+        {
+            HorizontalAlignment = horizontal,
+            VerticalAlignment = vertical ?? VerticalAlignment.Top,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+        };
     /// <summary>
     /// Ring stroke path. Its Width/Height are pinned to the ring diameter in
     /// <see cref="ApplyRatioDisplayConfig"/> so the layout slot always equals the ring box: a
@@ -277,7 +281,7 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         VerticalAlignment = VerticalAlignment.Center,
     };
 
-    protected static void SetRow(TextBlock block, string? text)
+    protected static void SetRow(StrokedTextBlock block, string? text)
     {
         block.Text = text ?? "";
         block.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;

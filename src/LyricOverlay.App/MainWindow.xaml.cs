@@ -137,6 +137,11 @@ public partial class MainWindow : Window
         PopulateDisplayCombo();
         _loadingSettings = true;
         GlobalTranslationCheck.IsChecked = _config.ShowTranslation;
+        GlobalShadowCheck.IsChecked = _config.ShowElementShadow;
+        GlobalOutlineCheck.IsChecked = _config.ShowElementOutline;
+        GlobalOutlineColorBox.Text = _config.ElementOutlineColor;
+        UpdateColorSwatch(GlobalOutlineColorSwatch, _config.ElementOutlineColor);
+        GlobalOutlineThicknessSlider.Value = _config.ElementOutlineThickness;
         AutoStartCheck.IsChecked = _config.AutoStart;
         _loadingSettings = false;
     }
@@ -275,6 +280,8 @@ public partial class MainWindow : Window
         }
 
         OverlayCanvas.Children.Add(visual.Root);
+        visual.GlobalShowShadow = _config.ShowElementShadow;
+        ApplyGlobalOutline(visual);
         visual.ApplyConfig();
     }
 
@@ -489,6 +496,112 @@ public partial class MainWindow : Window
         }
 
         SaveConfig();
+    }
+
+    private void GlobalShadowCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalShadow();
+
+    private void GlobalShadowCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalShadow();
+
+    private void CommitGlobalShadow()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _config.ShowElementShadow = GlobalShadowCheck.IsChecked == true;
+        foreach (var visual in _visuals)
+        {
+            visual.GlobalShowShadow = _config.ShowElementShadow;
+            visual.ApplyConfig();
+        }
+
+        SaveConfig();
+    }
+
+    private void GlobalOutlineCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalOutline();
+
+    private void GlobalOutlineCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalOutline();
+
+    private void CommitGlobalOutline()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _config.ShowElementOutline = GlobalOutlineCheck.IsChecked == true;
+        foreach (var visual in _visuals)
+        {
+            ApplyGlobalOutline(visual);
+            visual.ApplyConfig();
+        }
+
+        SaveConfig();
+    }
+
+    private void GlobalOutlineColorBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitGlobalOutlineColor();
+            e.Handled = true;
+        }
+    }
+
+    private void GlobalOutlineColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitGlobalOutlineColor();
+
+    private void CommitGlobalOutlineColor()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        var value = GlobalOutlineColorBox.Text?.Trim();
+        if (!OverlayVisual.TryParseColor(value, out _))
+        {
+            GlobalOutlineColorBox.Text = _config.ElementOutlineColor;
+            return;
+        }
+
+        _config.ElementOutlineColor = value!;
+        UpdateColorSwatch(GlobalOutlineColorSwatch, value!);
+        foreach (var visual in _visuals)
+        {
+            ApplyGlobalOutline(visual);
+            visual.ApplyConfig();
+        }
+
+        SaveConfig();
+    }
+
+    private void GlobalOutlineThicknessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _config.ElementOutlineThickness = GlobalOutlineThicknessSlider.Value;
+        GlobalOutlineThicknessValueText.Text = $"{GlobalOutlineThicknessSlider.Value:0.0}";
+        foreach (var visual in _visuals)
+        {
+            ApplyGlobalOutline(visual);
+            visual.ApplyConfig();
+        }
+
+        SaveConfig();
+    }
+
+    /// <summary>Pushes the global outline settings (toggle, color, thickness) onto one visual.</summary>
+    private void ApplyGlobalOutline(OverlayVisual visual)
+    {
+        visual.GlobalShowOutline = _config.ShowElementOutline;
+        visual.OutlineColor = OverlayVisual.TryParseColor(_config.ElementOutlineColor, out var color)
+            ? color
+            : Colors.Black;
+        visual.OutlineThickness = _config.ElementOutlineThickness;
     }
 
     private void AutoStartCheck_Checked(object sender, RoutedEventArgs e) => CommitAutoStart();

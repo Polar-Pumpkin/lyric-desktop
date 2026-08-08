@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using LyricOverlay.Core.Configuration;
 
 namespace LyricOverlay.App;
@@ -17,11 +16,11 @@ public sealed class TitleArtistVisual : OverlayVisual<TitleArtistConfig>
     public TitleArtistVisual(TitleArtistConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
-        TitleText = new TextBlock
+        TitleText = new StrokedTextBlock
         {
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
-        ArtistText = new TextBlock
+        ArtistText = new StrokedTextBlock
         {
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
@@ -33,20 +32,13 @@ public sealed class TitleArtistVisual : OverlayVisual<TitleArtistConfig>
         {
             Background = Brushes.Transparent,
             Child = _contentStack,
-            Effect = new DropShadowEffect
-            {
-                Color = Colors.Black,
-                BlurRadius = 6,
-                ShadowDepth = 1,
-                Opacity = 0.6,
-            },
         };
         AttachContent(content);
     }
 
-    public TextBlock TitleText { get; }
+    public StrokedTextBlock TitleText { get; }
 
-    public TextBlock ArtistText { get; }
+    public StrokedTextBlock ArtistText { get; }
 
     public override string DisplayName => $"标题+作者（{Config.Id}）";
 
@@ -81,6 +73,8 @@ public sealed class TitleArtistVisual : OverlayVisual<TitleArtistConfig>
         ArtistText.FontSize = Config.FontSize * 0.7;
         ArtistText.Foreground = brush;
         ArtistText.TextAlignment = alignment;
+        ApplyTextOutline(TitleText);
+        ApplyTextOutline(ArtistText);
         _contentStack.Width = Config.Width > 0 ? Config.Width : double.NaN;
         ApplyLineOrder();
     }

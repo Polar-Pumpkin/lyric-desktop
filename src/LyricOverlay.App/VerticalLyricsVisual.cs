@@ -139,6 +139,8 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
         foreach (var slot in _slots)
         {
             slot.Panel.Width = Viewport.Width;
+            ApplyTextOutline(slot.MainText);
+            ApplyTextOutline(slot.TranslationText);
         }
 
         if (Document is not null && _currentIndex >= 0)
@@ -320,11 +322,11 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
 
     private Slot CreateSlot()
     {
-        var mainText = new TextBlock
+        var mainText = new StrokedTextBlock
         {
             TextWrapping = TextWrapping.Wrap,
         };
-        var translationText = new TextBlock
+        var translationText = new StrokedTextBlock
         {
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 0),
@@ -337,7 +339,7 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
 
     private sealed class Slot
     {
-        public Slot(StackPanel panel, TextBlock mainText, TextBlock translationText)
+        public Slot(StackPanel panel, StrokedTextBlock mainText, StrokedTextBlock translationText)
         {
             Panel = panel;
             MainText = mainText;
@@ -345,8 +347,8 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
         }
 
         public StackPanel Panel { get; }
-        public TextBlock MainText { get; }
-        public TextBlock TranslationText { get; }
+        public StrokedTextBlock MainText { get; }
+        public StrokedTextBlock TranslationText { get; }
         public double TargetScale { get; set; } = 1.0;
         public double TargetOpacity { get; set; } = InactiveOpacity;
         public double TargetTranslationOpacity { get; set; }

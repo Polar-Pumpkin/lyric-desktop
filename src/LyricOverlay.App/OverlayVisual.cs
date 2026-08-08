@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using LyricOverlay.Core;
 using LyricOverlay.Core.Configuration;
@@ -23,8 +24,12 @@ public abstract class OverlayVisual
     /// <summary>Color of the dashed alignment guides shown while snapping during a drag.</summary>
     private static readonly Color GuideColor = Color.FromArgb(0xFF, 0x44, 0xAA, 0xFF);
 
+    /// <summary>Shared drop shadow cast by every element's content while the global setting is on.</summary>
+    private static readonly DropShadowEffect ContentShadow = CreateContentShadow();
+
     private readonly Canvas _canvas;
     private readonly Action _onLayoutChanged;
+    private UIElement? _content;
 
     private bool _dragging;
     private Point _dragStart;
@@ -93,6 +98,7 @@ public abstract class OverlayVisual
     /// </summary>
     protected void AttachContent(UIElement content)
     {
+        _content = content;
         Root.Children.Add(content);
         AddSelectionBox();
     }
@@ -101,7 +107,52 @@ public abstract class OverlayVisual
     public virtual void ApplyConfig()
     {
         Root.Opacity = Config.Opacity;
+        ApplyShadow();
         ApplyPosition();
+    }
+
+    /// <summary>Global shadow setting from the settings page; applies to all elements.</summary>
+    public bool GlobalShowShadow { get; set; } = true;
+
+    /// <summary>Global outline setting from the settings page; applies to all elements.</summary>
+    public bool GlobalShowOutline { get; set; } = true;
+
+    /// <summary>Global outline color from the settings page.</summary>
+    public Color OutlineColor { get; set; } = Colors.Black;
+
+    /// <summary>Global outline thickness in DIPs from the settings page; 0 means no outline.</summary>
+    public double OutlineThickness { get; set; } = 2;
+
+    /// <summary>
+    /// Applies the global text outline to a text block: a stroke around the glyphs drawn
+    /// under the block's own foreground, so fills like the karaoke sweep gradient stay intact.
+    /// </summary>
+    protected void ApplyTextOutline(StrokedTextBlock block)
+        => block.ApplyOutline(
+            GlobalShowOutline && OutlineThickness > 0,
+            new SolidColorBrush(OutlineColor),
+            OutlineThickness);
+
+    /// <summary>Refreshes the content drop shadow from <see cref="GlobalShowShadow"/>.</summary>
+    private void ApplyShadow()
+    {
+        if (_content is not null)
+        {
+            _content.Effect = GlobalShowShadow ? ContentShadow : null;
+        }
+    }
+
+    private static DropShadowEffect CreateContentShadow()
+    {
+        var shadow = new DropShadowEffect
+        {
+            Color = Colors.Black,
+            BlurRadius = 6,
+            ShadowDepth = 1,
+            Opacity = 0.6,
+        };
+        shadow.Freeze();
+        return shadow;
     }
 
     /// <summary>

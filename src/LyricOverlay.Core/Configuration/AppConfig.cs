@@ -17,6 +17,18 @@ public sealed class AppConfig
     /// <summary>Global: whether translations render under lyric lines on all lyrics elements.</summary>
     public bool ShowTranslation { get; set; } = true;
 
+    /// <summary>Global: whether all elements render a drop shadow under their content. Default on.</summary>
+    public bool ShowElementShadow { get; set; } = true;
+
+    /// <summary>Global: whether all elements render a stroke outline (text glyphs or the cover's border). Default on.</summary>
+    public bool ShowElementOutline { get; set; } = true;
+
+    /// <summary>Global: color of the element outline, as an ARGB hex string.</summary>
+    public string ElementOutlineColor { get; set; } = "#FF000000";
+
+    /// <summary>Global: thickness of the element outline, in DIPs; 0 means no outline.</summary>
+    public double ElementOutlineThickness { get; set; } = 2;
+
     /// <summary>Global: whether the app starts with Windows (registry Run key). Default off.</summary>
     public bool AutoStart { get; set; }
 

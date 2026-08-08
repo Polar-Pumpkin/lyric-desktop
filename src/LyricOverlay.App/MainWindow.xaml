@@ -458,6 +458,38 @@
                     </StackPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="元素阴影" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <CheckBox x:Name="GlobalShadowCheck" VerticalAlignment="Center"
+                                  Checked="GlobalShadowCheck_Checked"
+                                  Unchecked="GlobalShadowCheck_Unchecked" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="元素描边" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <CheckBox x:Name="GlobalOutlineCheck" VerticalAlignment="Center"
+                                  Checked="GlobalOutlineCheck_Checked"
+                                  Unchecked="GlobalOutlineCheck_Unchecked" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="描边颜色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <TextBox x:Name="GlobalOutlineColorBox" Width="120"
+                                 KeyDown="GlobalOutlineColorBox_KeyDown"
+                                 LostFocus="GlobalOutlineColorBox_LostFocus" />
+                        <Border x:Name="GlobalOutlineColorSwatch" Width="20" Height="20" CornerRadius="4"
+                                Margin="8,0,0,0" BorderBrush="#88FFFFFF" BorderThickness="1" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="描边粗细" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <Slider x:Name="GlobalOutlineThicknessSlider" Minimum="0" Maximum="6" TickFrequency="0.5"
+                                IsSnapToTickEnabled="True" Width="130"
+                                ValueChanged="GlobalOutlineThicknessSlider_ValueChanged" />
+                        <TextBlock x:Name="GlobalOutlineThicknessValueText" Width="40" TextAlignment="Right"
+                                   Foreground="#DDDDDD" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <TextBlock Text="开机自启" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
                         <CheckBox x:Name="AutoStartCheck" VerticalAlignment="Center"
                                   Checked="AutoStartCheck_Checked"
