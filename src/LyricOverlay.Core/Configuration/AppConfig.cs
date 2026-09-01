@@ -8,11 +8,21 @@ public sealed class AppConfig
     public List<ElementConfig> Elements { get; set; } = new();
 
     /// <summary>
-    /// Global: device name of the target display (WinForms Screen.DeviceName);
+    /// Global: device name of the target display (e.g. "\\.\DISPLAY1");
     /// empty means the primary display. The overlay window and element coordinates move to
     /// this display when it changes.
     /// </summary>
     public string TargetDisplayDeviceName { get; set; } = "";
+
+    /// <summary>
+    /// Width of the overlay canvas in DIPs that the element positions were last laid out
+    /// for. When the target display's size changes, elements migrate proportionally from
+    /// this size to the new one; 0 means "unknown" (no migration).
+    /// </summary>
+    public double CanvasWidth { get; set; }
+
+    /// <summary>See <see cref="CanvasWidth"/>, for the canvas height.</summary>
+    public double CanvasHeight { get; set; }
 
     /// <summary>Global: whether translations render under lyric lines on all lyrics elements.</summary>
     public bool ShowTranslation { get; set; } = true;

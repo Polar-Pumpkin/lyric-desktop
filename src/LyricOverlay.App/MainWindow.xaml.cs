@@ -2,10 +2,10 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Forms;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using Microsoft.Win32;
 using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
@@ -65,7 +65,7 @@ public partial class MainWindow : Window
     private bool _loadingElementList;
     private OverlayVisual? _selected;
     private LyricsDocument? _currentLyricsDocument;
-    private Screen[] _screens = Array.Empty<Screen>();
+    private ScreenInfo[] _screens = Array.Empty<ScreenInfo>();
     private Rect _currentBounds;
     private string _currentDeviceName = "";
 
@@ -102,23 +102,40 @@ public partial class MainWindow : Window
         _orchestrator.TrackApplied += OnTrackApplied;
         _orchestrator.LyricsApplied += (_, document) => SetLyricsDocument(document);
 
-        var workArea = SystemParameters.WorkArea;
-        _currentBounds = workArea;
-        _currentDeviceName = Screen.PrimaryScreen?.DeviceName ?? "";
-        _screens = Screen.AllScreens;
+        _screens = DisplayEnumerator.GetScreens();
+        var primaryIndex = Array.FindIndex(_screens, screen => screen.IsPrimary);
+        if (primaryIndex >= 0)
+        {
+            _currentBounds = _screens[primaryIndex].WorkingArea;
+            _currentDeviceName = _screens[primaryIndex].DeviceName;
+        }
+        else
+        {
+            _currentBounds = SystemParameters.WorkArea;
+            _currentDeviceName = "";
+        }
 
         var saved = _config.TargetDisplayDeviceName;
-        var savedScreen = saved.Length > 0
-            ? Array.Find(_screens, screen => screen.DeviceName == saved)
-            : null;
-        if (savedScreen is not null)
+        var savedIndex = saved.Length > 0
+            ? Array.FindIndex(_screens, screen => screen.DeviceName == saved)
+            : -1;
+        if (savedIndex >= 0)
         {
-            _currentBounds = ToRect(savedScreen.WorkingArea);
-            _currentDeviceName = savedScreen.DeviceName;
+            _currentBounds = _screens[savedIndex].WorkingArea;
+            _currentDeviceName = _screens[savedIndex].DeviceName;
         }
         else if (saved.Length > 0)
         {
             _config.TargetDisplayDeviceName = "";
+            SaveConfig();
+        }
+
+        var oldCanvasWidth = _config.CanvasWidth;
+        var oldCanvasHeight = _config.CanvasHeight;
+        _config.CanvasWidth = _currentBounds.Width;
+        _config.CanvasHeight = _currentBounds.Height;
+        if (MigrateElementsForCanvasChange(oldCanvasWidth, oldCanvasHeight))
+        {
             SaveConfig();
         }
 
@@ -165,6 +182,11 @@ public partial class MainWindow : Window
 
         _editMode = enabled;
         EditModeChanged?.Invoke(this, enabled);
+        if (enabled)
+        {
+            RefreshDisplays();
+        }
+
         EditPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         if (!enabled)
         {
@@ -183,6 +205,7 @@ public partial class MainWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         ApplyWindowExStyles();
+        SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -194,6 +217,7 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         CompositionTarget.Rendering -= OnFrameRendering;
+        SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _orchestrator.StopPolling();
         SaveConfig();
     }
@@ -641,13 +665,16 @@ public partial class MainWindow : Window
     /// <summary>
     /// Fills the target-display combo from the current screens and the saved setting.
     /// The window already starts on the saved display (see the constructor), so the
-    /// display is only re-applied when the user picks a different one.
+    /// display is only re-applied when the user picks a different one. Idempotent —
+    /// existing entries are cleared so display topology changes can repopulate it.
     /// </summary>
     private void PopulateDisplayCombo()
     {
         _loadingSettings = true;
+        DisplayCombo.Items.Clear();
         var saved = _config.TargetDisplayDeviceName;
         var selectedIndex = 0;
+        var matched = false;
         for (var i = 0; i < _screens.Length; i++)
         {
             var screen = _screens[i];
@@ -659,6 +686,21 @@ public partial class MainWindow : Window
             if (screen.DeviceName == saved)
             {
                 selectedIndex = i;
+                matched = true;
+            }
+        }
+
+        if (!matched)
+        {
+            var currentIndex = Array.FindIndex(_screens, screen => screen.DeviceName == _currentDeviceName);
+            if (currentIndex < 0)
+            {
+                currentIndex = Array.FindIndex(_screens, screen => screen.IsPrimary);
+            }
+
+            if (currentIndex >= 0)
+            {
+                selectedIndex = currentIndex;
             }
         }
 
@@ -671,19 +713,66 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
+    /// Re-reads the display topology after a change: rebuilds the combo, follows the
+    /// target display when its bounds moved, and falls back to the primary display
+    /// (clearing the saved target) when the target no longer exists — so the overlay
+    /// never stays off-screen after monitors are plugged or unplugged.
+    /// </summary>
+    private void RefreshDisplays()
+    {
+        var saved = _config.TargetDisplayDeviceName;
+        _screens = DisplayEnumerator.GetScreens();
+        if (saved.Length > 0 && !_screens.Any(screen => screen.DeviceName == saved))
+        {
+            _config.TargetDisplayDeviceName = "";
+        }
+
+        PopulateDisplayCombo();
+    }
+
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(RefreshDisplays);
+    }
+
+    /// <summary>
+    /// Migrates element positions when the overlay canvas size differs from the size the
+    /// positions were laid out for (see <see cref="AppConfig.CanvasWidth"/>). Returns
+    /// whether anything was migrated.
+    /// </summary>
+    private bool MigrateElementsForCanvasChange(double oldWidth, double oldHeight)
+    {
+        if (oldWidth <= 0 || oldHeight <= 0)
+        {
+            return false;
+        }
+
+        if (Math.Abs(oldWidth - _currentBounds.Width) < 0.5
+            && Math.Abs(oldHeight - _currentBounds.Height) < 0.5)
+        {
+            return false;
+        }
+
+        DisplayLayout.MigrateElements(
+            _config.Elements,
+            oldWidth, oldHeight,
+            _currentBounds.Width, _currentBounds.Height);
+        return true;
+    }
+
+    /// <summary>
     /// Moves the window and element coordinates to the given screen. Positions scale
     /// proportionally from the current bounds and clamp so nothing flies off-screen.
-    /// Coordinates are in the virtualized system-DPI space shared by
-    /// <see cref="Screen"/> and WPF DIPs (the app is not per-monitor-DPI aware).
+    /// All geometry is in WPF DIPs (see <see cref="DisplayEnumerator"/>).
     /// </summary>
-    private void ApplyDisplay(Screen screen)
+    private void ApplyDisplay(ScreenInfo screen)
     {
-        if (screen.DeviceName == _currentDeviceName)
+        var newBounds = screen.WorkingArea;
+        if (screen.DeviceName == _currentDeviceName && newBounds == _currentBounds)
         {
             return;
         }
 
-        var newBounds = ToRect(screen.WorkingArea);
         var oldBounds = _currentBounds;
         DisplayLayout.MigrateElements(
             _config.Elements,
@@ -701,11 +790,10 @@ public partial class MainWindow : Window
         Height = newBounds.Height;
         _currentBounds = newBounds;
         _currentDeviceName = screen.DeviceName;
+        _config.CanvasWidth = newBounds.Width;
+        _config.CanvasHeight = newBounds.Height;
         SaveConfig();
     }
-
-    private static Rect ToRect(System.Drawing.Rectangle area)
-        => new(area.X, area.Y, area.Width, area.Height);
 
     private void SetLyricsDocument(LyricsDocument? document)
     {
