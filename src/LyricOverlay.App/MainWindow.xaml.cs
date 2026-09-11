@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,15 +15,14 @@ using LyricOverlay.Core.Presentation;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.YesPlayMusic;
-using KeyEventArgs = System.Windows.Input.KeyEventArgs;
-using CheckBox = System.Windows.Controls.CheckBox;
 
 namespace LyricOverlay.App;
 
 /// <summary>
 /// Full-screen transparent overlay window. Normal mode: fully click-through, non-activating,
-/// tool window. Edit mode (tray toggle / Esc): interactive, elements draggable, side panel edits
-/// display properties which persist to the JSON config.
+/// tool window. Edit mode (tray toggle / Esc): interactive, elements draggable, and a
+/// separate resizable editor window (see <see cref="EditorWindow"/>) hosts the property
+/// panel, so nothing on the overlay canvas is permanently covered.
 /// </summary>
 public partial class MainWindow : Window
 {
@@ -50,11 +49,9 @@ public partial class MainWindow : Window
     private readonly List<VolumeVisual> _volumeVisuals = new();
     private readonly VolumeMonitor _volumeMonitor;
 
+    private EditorWindow? _editor;
     private IntPtr _hwnd;
     private bool _editMode;
-    private bool _loadingPanel;
-    private bool _loadingSettings;
-    private bool _loadingElementList;
     private OverlayVisual? _selected;
     private LyricsDocument? _currentLyricsDocument;
     private ScreenInfo[] _screens = Array.Empty<ScreenInfo>();
@@ -139,24 +136,90 @@ public partial class MainWindow : Window
         Width = _currentBounds.Width;
         Height = _currentBounds.Height;
 
-        PopulateFontCombo(FontFamilyCombo);
-        PopulateFontCombo(ChineseFontFamilyCombo);
-        NewElementTypeCombo.ItemsSource = ElementTypeRegistry.All.Select(type => type.DisplayLabel()).ToList();
-        NewElementTypeCombo.SelectedIndex = 0;
-        AttachValueBoxSync();
-        WireLayerList();
-
         SeedDefaultElementsIfMissing(_currentBounds);
         BuildElementVisuals();
-        PopulateDisplayCombo();
-        _loadingSettings = true;
-        GlobalTranslationCheck.IsChecked = _config.ShowTranslation;
-        GlobalShadowCheck.IsChecked = _config.ShowElementShadow;
-        GlobalOutlineCheck.IsChecked = _config.ShowElementOutline;
-        GlobalOutlineColorField.Text = _config.ElementOutlineColor;
-        GlobalOutlineThicknessSlider.Value = _config.ElementOutlineThickness;
-        AutoStartCheck.IsChecked = _config.AutoStart;
-        _loadingSettings = false;
+    }
+
+    // ------------------------------------------------------------------
+    // Internal API shared with the editor window
+    // ------------------------------------------------------------------
+
+    internal AppConfig Config => _config;
+
+    internal List<OverlayVisual> Visuals => _visuals;
+
+    internal OverlayVisual? Selected => _selected;
+
+    internal IReadOnlyList<OverlayVisual> MultiSelection => _multiSelection;
+
+    internal Rect CurrentBounds => _currentBounds;
+
+    internal string CurrentDeviceName => _currentDeviceName;
+
+    internal ScreenInfo[] Screens => _screens;
+
+    /// <summary>Preset order shared between the editor's preset combo and the canvas context menu.</summary>
+    internal static readonly (string Label, PresetPosition Preset)[] PresetLabels =
+    {
+        ("左上", PresetPosition.TopLeft),
+        ("顶部居中", PresetPosition.TopCenter),
+        ("右上", PresetPosition.TopRight),
+        ("左中", PresetPosition.MiddleLeft),
+        ("居中", PresetPosition.Center),
+        ("右中", PresetPosition.MiddleRight),
+        ("左下", PresetPosition.BottomLeft),
+        ("底部居中", PresetPosition.BottomCenter),
+        ("右下", PresetPosition.BottomRight),
+    };
+
+    /// <summary>Re-places the factory element set; used by the editor's reset command.</summary>
+    internal void ReSeedDefaultElements()
+    {
+        _config.Seeded = false;
+        SeedDefaultElementsIfMissing(_currentBounds);
+    }
+
+    /// <summary>Applies manual LRC text to the current track; returns the status message for the editor.</summary>
+    internal string ApplyManualLyricsText(string text) => _orchestrator.ApplyManualLyrics(text);
+
+    /// <summary>Creates the visual for a config already added to the list, wires it up and seeds current track state.</summary>
+    internal OverlayVisual? CreateAndRegisterVisual(ElementConfig element)
+    {
+        var visual = CreateVisual(element);
+        if (visual is null)
+        {
+            return null;
+        }
+
+        RegisterVisual(visual);
+        SeedVisualFromCurrentTrack(visual);
+        return visual;
+    }
+
+    /// <summary>
+    /// Feeds a freshly added visual the current track state (title, cover, lyrics document)
+    /// so it shows content immediately instead of waiting for the next track change.
+    /// </summary>
+    private void SeedVisualFromCurrentTrack(OverlayVisual visual)
+    {
+        var poll = _orchestrator.CurrentPoll;
+        if (visual is TitleArtistVisual titleArtist)
+        {
+            titleArtist.TitleText.Text = poll?.Title ?? "";
+            titleArtist.ArtistText.Text = poll is null ? "" : string.Join(" / ", poll.Artists);
+        }
+        else if (visual is VerticalLyricsVisual lyrics)
+        {
+            lyrics.SetDocument(_currentLyricsDocument);
+        }
+        else if (visual is KaraokeLineVisual karaoke)
+        {
+            karaoke.SetDocument(_currentLyricsDocument);
+        }
+        else if (visual is CoverVisual cover)
+        {
+            cover.SetCoverUrl(poll?.PicUrl);
+        }
     }
 
     public void WakeUp()
@@ -202,6 +265,9 @@ public partial class MainWindow : Window
         {
             RefreshDisplays();
             _editModeEnteredMs = _clock.MonotonicMs;
+            _editor ??= new EditorWindow(this);
+            _editor.SetEditModeState(true);
+            _editor.Show();
         }
 
         foreach (var visual in _visuals)
@@ -210,8 +276,6 @@ public partial class MainWindow : Window
         }
 
         ApplyEditModeChrome(enabled);
-        EditPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        RevealPanelButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         if (enabled)
         {
             ApplyLyricsDocuments();
@@ -220,9 +284,16 @@ public partial class MainWindow : Window
             {
                 Select(_selected);
             }
+            else
+            {
+                _editor.NotifySelectionChanged();
+            }
         }
         else
         {
+            _editor?.SaveBoundsToConfig();
+            SaveConfig();
+            _editor?.Hide();
             Select(null);
             RestoreLiveContent();
         }
@@ -231,6 +302,16 @@ public partial class MainWindow : Window
         if (enabled)
         {
             Activate();
+        }
+    }
+
+    /// <summary>The editor window was closed by the user; leave edit mode without touching it again.</summary>
+    internal void NotifyEditorClosed()
+    {
+        _editor = null;
+        if (_editMode)
+        {
+            SetEditMode(false);
         }
     }
 
@@ -308,8 +389,6 @@ public partial class MainWindow : Window
 
             RegisterVisual(visual);
         }
-
-        RebuildElementList();
     }
 
     private void RegisterVisual(OverlayVisual visual)
@@ -470,10 +549,7 @@ public partial class MainWindow : Window
 
     private void OnTrackApplied(object? sender, PlayerPoll? poll)
     {
-        var hasTrack = poll?.TrackId is not null;
-        var displayText = hasTrack ? poll!.Title : "";
-        var artistText = hasTrack ? string.Join(" / ", poll!.Artists) : "";
-        ManualTrackLabel.Text = hasTrack ? $"当前曲目：{poll!.Title}" : "当前曲目：无";
+        _editor?.SetCurrentTrack(poll);
 
         if (_editMode)
         {
@@ -482,6 +558,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        var hasTrack = poll?.TrackId is not null;
+        var displayText = hasTrack ? poll!.Title : "";
+        var artistText = hasTrack ? string.Join(" / ", poll!.Artists) : "";
         foreach (var visual in _titleArtistVisuals)
         {
             visual.TitleText.Text = displayText;
@@ -496,7 +575,7 @@ public partial class MainWindow : Window
         SetLyricsDocument(null);
     }
 
-    private void RefreshElementVisibility()
+    internal void RefreshElementVisibility()
     {
         var hasTrack = _orchestrator.CurrentPoll?.TrackId is not null;
         foreach (var visual in _visuals)
@@ -530,13 +609,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Select(OverlayVisual? visual) => Select(visual, additive: false);
+    internal void Select(OverlayVisual? visual) => Select(visual, additive: false);
 
     /// <summary>
     /// Selects an element (or toggles it in the multi-selection): refreshes the selection
-    /// boxes, the layer list highlight, the panel, and the batch toolbar.
+    /// boxes, the editor panel, and the batch toolbar.
     /// </summary>
-    private void Select(OverlayVisual? visual, bool additive)
+    internal void Select(OverlayVisual? visual, bool additive)
     {
         if (additive && visual is not null)
         {
@@ -566,179 +645,18 @@ public partial class MainWindow : Window
         }
 
         ApplySelectionVisuals();
-        SyncListSelection();
-        SyncSelectedPanel();
+        _editor?.NotifySelectionChanged();
         UpdateAlignToolbar();
     }
 
-    /// <summary>Syncs the selected-element panel header and property editors to the primary selection.</summary>
-    private void SyncSelectedPanel()
-    {
-        if (_selected is null)
-        {
-            SelectedElementLabel.Text = _multiSelection.Count > 1
-                ? $"已选 {_multiSelection.Count} 个元素（面板显示最后点击的元素）"
-                : "未选中元素";
-            return;
-        }
-
-        SelectedElementLabel.Text = _selected.DisplayName;
-        SyncPanel(_selected);
-    }
-
-    private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loadingSettings || DisplayCombo.SelectedIndex < 0)
-        {
-            return;
-        }
-
-        var screen = _screens[DisplayCombo.SelectedIndex];
-        if (screen.DeviceName == _config.TargetDisplayDeviceName)
-        {
-            return;
-        }
-
-        _config.TargetDisplayDeviceName = screen.DeviceName;
-        ApplyDisplay(screen);
-    }
-
-    private void GlobalTranslationCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalTranslation();
-
-    private void GlobalTranslationCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalTranslation();
-
-    private void CommitGlobalTranslation()
-    {
-        if (_loadingSettings)
-        {
-            return;
-        }
-
-        PushUndoSnapshot("global-translation");
-        _config.ShowTranslation = GlobalTranslationCheck.IsChecked == true;
-        foreach (var visual in _lyricsVisuals)
-        {
-            visual.GlobalShowTranslation = _config.ShowTranslation;
-        }
-
-        foreach (var visual in _karaokeVisuals)
-        {
-            visual.GlobalShowTranslation = _config.ShowTranslation;
-        }
-
-        SaveConfig();
-    }
-
-    private void GlobalShadowCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalShadow();
-
-    private void GlobalShadowCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalShadow();
-
-    private void CommitGlobalShadow()
-    {
-        if (_loadingSettings)
-        {
-            return;
-        }
-
-        PushUndoSnapshot("global-shadow");
-        _config.ShowElementShadow = GlobalShadowCheck.IsChecked == true;
-        foreach (var visual in _visuals)
-        {
-            visual.GlobalShowShadow = _config.ShowElementShadow;
-            visual.ApplyConfig();
-        }
-
-        SaveConfig();
-    }
-
-    private void GlobalOutlineCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalOutline();
-
-    private void GlobalOutlineCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalOutline();
-
-    private void CommitGlobalOutline()
-    {
-        if (_loadingSettings)
-        {
-            return;
-        }
-
-        PushUndoSnapshot("global-outline");
-        _config.ShowElementOutline = GlobalOutlineCheck.IsChecked == true;
-        foreach (var visual in _visuals)
-        {
-            ApplyGlobalOutline(visual);
-            visual.ApplyConfig();
-        }
-
-        SaveConfig();
-    }
-
-    private void OnGlobalOutlineColorCommitted(object? sender, EventArgs e)
-    {
-        if (_loadingSettings)
-        {
-            return;
-        }
-
-        var value = GlobalOutlineColorField.Text?.Trim();
-        if (!OverlayVisual.TryParseColor(value, out _))
-        {
-            GlobalOutlineColorField.Text = _config.ElementOutlineColor;
-            return;
-        }
-
-        PushUndoSnapshot("global-outline-color");
-        _config.ElementOutlineColor = value!;
-        foreach (var visual in _visuals)
-        {
-            ApplyGlobalOutline(visual);
-            visual.ApplyConfig();
-        }
-
-        SaveConfig();
-    }
-
-    private void GlobalOutlineThicknessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (_loadingSettings)
-        {
-            return;
-        }
-
-        PushUndoSnapshot("global-outline-thickness");
-        _config.ElementOutlineThickness = GlobalOutlineThicknessSlider.Value;
-        GlobalOutlineThicknessValueText.Text = $"{GlobalOutlineThicknessSlider.Value:0.0}";
-        foreach (var visual in _visuals)
-        {
-            ApplyGlobalOutline(visual);
-            visual.ApplyConfig();
-        }
-
-        SaveConfig();
-    }
-
     /// <summary>Pushes the global outline settings (toggle, color, thickness) onto one visual.</summary>
-    private void ApplyGlobalOutline(OverlayVisual visual)
+    internal void ApplyGlobalOutline(OverlayVisual visual)
     {
         visual.GlobalShowOutline = _config.ShowElementOutline;
         visual.OutlineColor = OverlayVisual.TryParseColor(_config.ElementOutlineColor, out var color)
             ? color
             : Colors.Black;
         visual.OutlineThickness = _config.ElementOutlineThickness;
-    }
-
-    private void AutoStartCheck_Checked(object sender, RoutedEventArgs e) => CommitAutoStart();
-
-    private void AutoStartCheck_Unchecked(object sender, RoutedEventArgs e) => CommitAutoStart();
-
-    private void CommitAutoStart()
-    {
-        if (_loadingSettings)
-        {
-            return;
-        }
-
-        SetAutoStart(AutoStartCheck.IsChecked == true);
     }
 
     /// <summary>Raised whenever the auto-start setting changes (settings page or tray).</summary>
@@ -762,60 +680,45 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Fills the target-display combo from the current screens and the saved setting.
-    /// The window already starts on the saved display (see the constructor), so the
-    /// display is only re-applied when the user picks a different one. Idempotent —
-    /// existing entries are cleared so display topology changes can repopulate it.
+    /// Moves the window and element coordinates to the given screen. Positions scale
+    /// proportionally from the current bounds and clamp so nothing flies off-screen.
+    /// All geometry is in WPF DIPs (see <see cref="DisplayEnumerator"/>).
     /// </summary>
-    private void PopulateDisplayCombo()
+    internal void ApplyDisplay(ScreenInfo screen)
     {
-        _loadingSettings = true;
-        DisplayCombo.Items.Clear();
-        var saved = _config.TargetDisplayDeviceName;
-        var selectedIndex = 0;
-        var matched = false;
-        for (var i = 0; i < _screens.Length; i++)
+        var newBounds = screen.WorkingArea;
+        if (screen.DeviceName == _currentDeviceName && newBounds == _currentBounds)
         {
-            var screen = _screens[i];
-            DisplayCombo.Items.Add(new ComboBoxItem
-            {
-                Content = $"{screen.DeviceName} ({screen.Bounds.Width}×{screen.Bounds.Height})",
-                Tag = screen.DeviceName,
-            });
-            if (screen.DeviceName == saved)
-            {
-                selectedIndex = i;
-                matched = true;
-            }
+            return;
         }
 
-        if (!matched)
-        {
-            var currentIndex = Array.FindIndex(_screens, screen => screen.DeviceName == _currentDeviceName);
-            if (currentIndex < 0)
-            {
-                currentIndex = Array.FindIndex(_screens, screen => screen.IsPrimary);
-            }
+        var oldBounds = _currentBounds;
+        DisplayLayout.MigrateElements(
+            _config.Elements,
+            oldBounds.Width, oldBounds.Height,
+            newBounds.Width, newBounds.Height);
 
-            if (currentIndex >= 0)
-            {
-                selectedIndex = currentIndex;
-            }
+        foreach (var visual in _visuals)
+        {
+            visual.ApplyConfig();
         }
 
-        DisplayCombo.SelectedIndex = selectedIndex;
-        _loadingSettings = false;
-        if (_screens.Length > 0)
-        {
-            ApplyDisplay(_screens[selectedIndex]);
-        }
+        Left = newBounds.X;
+        Top = newBounds.Y;
+        Width = newBounds.Width;
+        Height = newBounds.Height;
+        _currentBounds = newBounds;
+        _currentDeviceName = screen.DeviceName;
+        _config.CanvasWidth = newBounds.Width;
+        _config.CanvasHeight = newBounds.Height;
+        SaveConfig();
     }
 
     /// <summary>
-    /// Re-reads the display topology after a change: rebuilds the combo, follows the
-    /// target display when its bounds moved, and falls back to the primary display
-    /// (clearing the saved target) when the target no longer exists — so the overlay
-    /// never stays off-screen after monitors are plugged or unplugged.
+    /// Re-reads the display topology after a change: follows the target display when its
+    /// bounds moved and falls back to the primary display (clearing the saved target)
+    /// when the target no longer exists — so the overlay never stays off-screen after
+    /// monitors are plugged or unplugged. The editor's display combo, when open, follows.
     /// </summary>
     private void RefreshDisplays()
     {
@@ -826,7 +729,23 @@ public partial class MainWindow : Window
             _config.TargetDisplayDeviceName = "";
         }
 
-        PopulateDisplayCombo();
+        if (_screens.Length > 0)
+        {
+            var index = Array.FindIndex(_screens, screen => screen.DeviceName == _config.TargetDisplayDeviceName);
+            if (index < 0)
+            {
+                index = Array.FindIndex(_screens, screen => screen.IsPrimary);
+            }
+
+            if (index < 0)
+            {
+                index = 0;
+            }
+
+            ApplyDisplay(_screens[index]);
+        }
+
+        _editor?.PopulateDisplayCombo();
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -859,41 +778,6 @@ public partial class MainWindow : Window
         return true;
     }
 
-    /// <summary>
-    /// Moves the window and element coordinates to the given screen. Positions scale
-    /// proportionally from the current bounds and clamp so nothing flies off-screen.
-    /// All geometry is in WPF DIPs (see <see cref="DisplayEnumerator"/>).
-    /// </summary>
-    private void ApplyDisplay(ScreenInfo screen)
-    {
-        var newBounds = screen.WorkingArea;
-        if (screen.DeviceName == _currentDeviceName && newBounds == _currentBounds)
-        {
-            return;
-        }
-
-        var oldBounds = _currentBounds;
-        DisplayLayout.MigrateElements(
-            _config.Elements,
-            oldBounds.Width, oldBounds.Height,
-            newBounds.Width, newBounds.Height);
-
-        foreach (var visual in _visuals)
-        {
-            visual.ApplyConfig();
-        }
-
-        Left = newBounds.X;
-        Top = newBounds.Y;
-        Width = newBounds.Width;
-        Height = newBounds.Height;
-        _currentBounds = newBounds;
-        _currentDeviceName = screen.DeviceName;
-        _config.CanvasWidth = newBounds.Width;
-        _config.CanvasHeight = newBounds.Height;
-        SaveConfig();
-    }
-
     private void SetLyricsDocument(LyricsDocument? document)
     {
         _currentLyricsDocument = document;
@@ -924,11 +808,6 @@ public partial class MainWindow : Window
 
     /// <summary>Lazy-built sample document shared by all lyrics elements during edit mode.</summary>
     private LyricsDocument SampleLyrics() => _sampleLyrics ??= SampleContent.Lyrics();
-
-    private void ApplyManualLyrics_Click(object sender, RoutedEventArgs e)
-    {
-        ManualLyricsStatus.Text = _orchestrator.ApplyManualLyrics(ManualLyricsBox.Text);
-    }
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);

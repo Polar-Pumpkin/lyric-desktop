@@ -6,25 +6,29 @@ using System.Windows.Media;
 using LyricOverlay.Core.Configuration;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using CheckBox = System.Windows.Controls.CheckBox;
-using Orientation = System.Windows.Controls.Orientation;
 using TextBox = System.Windows.Controls.TextBox;
 
 namespace LyricOverlay.App;
 
 /// <summary>
-/// Edit-mode side panel: element instance list and the per-type property editors.
-/// Pure UI — every change funnels through <see cref="CommitSelectedConfig"/>, which
-/// applies the mutation, re-applies the element, and persists.
+/// Editor panel logic: the layer list (badges, rename, drag reorder), the per-type
+/// property editors, tabs and collapsible sections, coordinate and value inputs, and the
+/// global settings. Every mutation funnels through <see cref="CommitSelectedConfig"/>,
+/// which snapshots undo state via the host, applies, re-renders, and persists.
 /// </summary>
-public partial class MainWindow
+public partial class EditorWindow
 {
+    // ------------------------------------------------------------------
+    // Layer list
+    // ------------------------------------------------------------------
+
     private void SyncListSelection()
     {
         _loadingElementList = true;
         foreach (var itemObject in ElementListBox.Items)
         {
             var item = (ListBoxItem)itemObject;
-            item.IsSelected = item.Tag == _selected;
+            item.IsSelected = item.Tag == _host.Selected;
         }
 
         _loadingElementList = false;
@@ -37,14 +41,14 @@ public partial class MainWindow
             return;
         }
 
-        Select(((ListBoxItem?)ElementListBox.SelectedItem)?.Tag as OverlayVisual);
+        _host.Select(((ListBoxItem?)ElementListBox.SelectedItem)?.Tag as OverlayVisual);
     }
 
     private void RebuildElementList()
     {
         _loadingElementList = true;
         ElementListBox.Items.Clear();
-        foreach (var visual in _visuals)
+        foreach (var visual in _host.Visuals)
         {
             ElementListBox.Items.Add(CreateElementListItem(visual));
         }
@@ -120,7 +124,7 @@ public partial class MainWindow
     /// <summary>Swaps the list row's label for an edit box; Enter commits (undoable), Esc cancels.</summary>
     private void BeginListRename(OverlayVisual visual)
     {
-        var index = _visuals.IndexOf(visual);
+        var index = _host.Visuals.IndexOf(visual);
         if (index < 0
             || ElementListBox.ItemContainerGenerator.ContainerFromIndex(index) is not ListBoxItem item
             || item.Content is not StackPanel row
@@ -150,13 +154,13 @@ public partial class MainWindow
             var name = box.Text.Trim();
             if (name != visual.Config.Name)
             {
-                PushUndoSnapshot("rename");
+                _host.PushUndoSnapshot("rename");
                 visual.Config.Name = name;
-                SaveConfig();
+                _host.SaveConfig();
             }
 
             RebuildElementList();
-            SyncSelectedPanel();
+            NotifySelectionChanged();
         }
 
         box.KeyDown += (_, e) =>
@@ -177,6 +181,44 @@ public partial class MainWindow
         row.Children[^1] = box;
         box.Focus();
         box.SelectAll();
+    }
+
+    private void ElementVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        var check = (CheckBox)sender;
+        if (check.Tag is not OverlayVisual visual)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("visible");
+        visual.Config.Visible = check.IsChecked == true;
+        if (_host.Selected == visual && !_loadingPanel)
+        {
+            VisibleCheck.IsChecked = visual.Config.Visible;
+        }
+
+        _host.RefreshElementVisibility();
+        _host.SaveConfig();
+    }
+
+    private void UpdateListCheckState(OverlayVisual visual)
+    {
+        foreach (var itemObject in ElementListBox.Items)
+        {
+            var item = (ListBoxItem)itemObject;
+            if (item.Tag != visual)
+            {
+                continue;
+            }
+
+            if (item.Content is StackPanel { Children.Count: > 0 } stack && stack.Children[0] is CheckBox check)
+            {
+                check.IsChecked = visual.Config.Visible;
+            }
+
+            return;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -244,9 +286,7 @@ public partial class MainWindow
         var target = ListIndexUnderMouse(e);
         if (target >= 0)
         {
-            MoveLayerTo(visual, target);
-            RebuildElementList();
-            SyncListSelection();
+            _host.MoveLayerTo(visual, target);
         }
     }
 
@@ -293,43 +333,9 @@ public partial class MainWindow
         return last;
     }
 
-    private void ElementVisibility_Click(object sender, RoutedEventArgs e)
-    {
-        var check = (CheckBox)sender;
-        if (check.Tag is not OverlayVisual visual)
-        {
-            return;
-        }
-
-        PushUndoSnapshot("visible");
-        visual.Config.Visible = check.IsChecked == true;
-        if (_selected == visual && !_loadingPanel)
-        {
-            VisibleCheck.IsChecked = visual.Config.Visible;
-        }
-
-        RefreshElementVisibility();
-        SaveConfig();
-    }
-
-    private void UpdateListCheckState(OverlayVisual visual)
-    {
-        foreach (var itemObject in ElementListBox.Items)
-        {
-            var item = (ListBoxItem)itemObject;
-            if (item.Tag != visual)
-            {
-                continue;
-            }
-
-            if (item.Content is StackPanel { Children.Count: > 0 } stack && stack.Children[0] is CheckBox check)
-            {
-                check.IsChecked = visual.Config.Visible;
-            }
-
-            return;
-        }
-    }
+    // ------------------------------------------------------------------
+    // Add / delete
+    // ------------------------------------------------------------------
 
     private void AddElement_Click(object sender, RoutedEventArgs e)
     {
@@ -340,56 +346,33 @@ public partial class MainWindow
 
         var type = ElementTypeRegistry.All[NewElementTypeCombo.SelectedIndex];
         var element = ElementFactory.CreateElement(
-            type, _config.Elements.Select(existing => existing.Id), _currentBounds.Width, _currentBounds.Height);
+            type, _host.Config.Elements.Select(existing => existing.Id),
+            _host.CurrentBounds.Width, _host.CurrentBounds.Height);
         if (element is null)
         {
             return;
         }
 
-        PushUndoSnapshot();
-        _config.Elements.Add(element);
-        var visual = CreateVisual(element);
+        _host.PushUndoSnapshot();
+        _host.Config.Elements.Add(element);
+        var visual = _host.CreateAndRegisterVisual(element);
         if (visual is null)
         {
-            _config.Elements.Remove(element);
+            _host.Config.Elements.Remove(element);
             return;
         }
 
-        RegisterVisual(visual);
-        SeedVisualFromCurrentTrack(visual);
-        RebuildElementList();
-        Select(visual);
-        RefreshElementVisibility();
-        SaveConfig();
+        NotifyListChanged();
+        _host.Select(visual);
+        _host.RefreshElementVisibility();
+        _host.SaveConfig();
     }
 
-    private void DeleteElement_Click(object sender, RoutedEventArgs e) => DeleteSelection();
+    private void DeleteElement_Click(object sender, RoutedEventArgs e) => _host.DeleteSelection();
 
-    /// <summary>
-    /// Feeds a freshly added visual the current track state (title, cover, lyrics document)
-    /// so it shows content immediately instead of waiting for the next track change.
-    /// </summary>
-    private void SeedVisualFromCurrentTrack(OverlayVisual visual)
-    {
-        var poll = _orchestrator.CurrentPoll;
-        if (visual is TitleArtistVisual titleArtist)
-        {
-            titleArtist.TitleText.Text = poll?.Title ?? "";
-            titleArtist.ArtistText.Text = poll is null ? "" : string.Join(" / ", poll.Artists);
-        }
-        else if (visual is VerticalLyricsVisual lyrics)
-        {
-            lyrics.SetDocument(_currentLyricsDocument);
-        }
-        else if (visual is KaraokeLineVisual karaoke)
-        {
-            karaoke.SetDocument(_currentLyricsDocument);
-        }
-        else if (visual is CoverVisual cover)
-        {
-            cover.SetCoverUrl(poll?.PicUrl);
-        }
-    }
+    // ------------------------------------------------------------------
+    // Panel sync + commit pipeline
+    // ------------------------------------------------------------------
 
     private void SyncPanel(OverlayVisual visual)
     {
@@ -401,7 +384,6 @@ public partial class MainWindow
         var isProgress = config is ProgressConfig;
         var isTitleArtist = config is TitleArtistConfig;
         var isVolume = config is VolumeConfig;
-        SelectedElementLabel.Text = visual.DisplayName;
         AlignmentPanelSection.Visibility = isLyrics || isKaraoke || isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
         LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
         KaraokePanelSection.Visibility = isKaraoke ? Visibility.Visible : Visibility.Collapsed;
@@ -499,16 +481,16 @@ public partial class MainWindow
     /// Returns false when nothing is selected or the panel is loading.</summary>
     private bool CommitSelectedConfig(Action<OverlayVisual> apply, string? coalesceKey = null)
     {
-        var selected = _selected;
+        var selected = _host.Selected;
         if (_loadingPanel || selected is null)
         {
             return false;
         }
 
-        PushUndoSnapshot(coalesceKey is null ? null : $"{coalesceKey}:{selected.Config.Id}");
+        _host.PushUndoSnapshot(coalesceKey is null ? null : $"{coalesceKey}:{selected.Config.Id}");
         apply(selected);
         selected.ApplyConfig();
-        SaveConfig();
+        _host.SaveConfig();
         return true;
     }
 
@@ -516,16 +498,16 @@ public partial class MainWindow
     private bool CommitSelectedConfig<TConfig>(Action<TConfig> apply, string? coalesceKey = null)
         where TConfig : ElementConfig
     {
-        var selected = _selected;
+        var selected = _host.Selected;
         if (_loadingPanel || selected is null || selected.Config is not TConfig typed)
         {
             return false;
         }
 
-        PushUndoSnapshot(coalesceKey is null ? null : $"{coalesceKey}:{selected.Config.Id}");
+        _host.PushUndoSnapshot(coalesceKey is null ? null : $"{coalesceKey}:{selected.Config.Id}");
         apply(typed);
         selected.ApplyConfig();
-        SaveConfig();
+        _host.SaveConfig();
         return true;
     }
 
@@ -541,7 +523,7 @@ public partial class MainWindow
                 UpdateListCheckState(selected);
             }))
         {
-            RefreshElementVisibility();
+            _host.RefreshElementVisibility();
         }
     }
 
@@ -624,9 +606,9 @@ public partial class MainWindow
             return;
         }
 
-        var preset = PresetPositions[PresetPositionCombo.SelectedIndex];
+        var preset = MainWindow.PresetLabels[PresetPositionCombo.SelectedIndex].Preset;
         PresetPositionCombo.SelectedIndex = -1;
-        CommitSelectedConfig(selected => selected.ApplyPresetPosition(preset));
+        CommitSelectedConfig(selected => selected.ApplyPresetPosition(preset), "preset");
     }
 
     private void OnFontColorCommitted(object? sender, EventArgs e)
@@ -969,31 +951,150 @@ public partial class MainWindow
         }
     }
 
-    private static readonly ElementAlignment[] AlignmentValues =
-        { ElementAlignment.Left, ElementAlignment.Center, ElementAlignment.Right };
+    // ------------------------------------------------------------------
+    // Global settings
+    // ------------------------------------------------------------------
 
-    private static readonly TitleArtistLayout[] TitleLayoutValues =
-        { TitleArtistLayout.TitleFirst, TitleArtistLayout.ArtistFirst };
+    private void GlobalTranslationCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalTranslation();
 
-    private static readonly string[] FontWeightValues = { "Normal", "Light", "SemiBold", "Bold" };
+    private void GlobalTranslationCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalTranslation();
 
-    private static readonly KaraokeTransition[] KaraokeTransitionValues =
-        { KaraokeTransition.None, KaraokeTransition.Fade, KaraokeTransition.SlideUp, KaraokeTransition.SlideLeft };
+    private void CommitGlobalTranslation()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
 
-    private static readonly KaraokeSweepDirection[] KaraokeSweepDirectionValues =
-        { KaraokeSweepDirection.FollowAlignment, KaraokeSweepDirection.LeftToRight, KaraokeSweepDirection.RightToLeft, KaraokeSweepDirection.CenterOut };
+        _host.PushUndoSnapshot("global-translation");
+        _host.Config.ShowTranslation = GlobalTranslationCheck.IsChecked == true;
+        foreach (var visual in _host.Visuals.OfType<VerticalLyricsVisual>())
+        {
+            visual.GlobalShowTranslation = _host.Config.ShowTranslation;
+        }
 
-    /// <summary>Preset order shared with the context menu's preset submenu (see <see cref="PresetLabels"/>).</summary>
-    private static PresetPosition[] PresetPositions =>
-        PresetLabels.Select(preset => preset.Preset).ToArray();
+        foreach (var visual in _host.Visuals.OfType<KaraokeLineVisual>())
+        {
+            visual.GlobalShowTranslation = _host.Config.ShowTranslation;
+        }
 
-    private static readonly PieceAnchor[] AnchorValues =
-        { PieceAnchor.Top, PieceAnchor.Bottom, PieceAnchor.Left, PieceAnchor.Right, PieceAnchor.Center };
+        _host.SaveConfig();
+    }
 
-    private static readonly string[] AnchorLabels = { "上方", "下方", "左侧", "右侧", "中心" };
+    private void GlobalShadowCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalShadow();
+
+    private void GlobalShadowCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalShadow();
+
+    private void CommitGlobalShadow()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-shadow");
+        _host.Config.ShowElementShadow = GlobalShadowCheck.IsChecked == true;
+        foreach (var visual in _host.Visuals)
+        {
+            visual.GlobalShowShadow = _host.Config.ShowElementShadow;
+            visual.ApplyConfig();
+        }
+
+        _host.SaveConfig();
+    }
+
+    private void GlobalOutlineCheck_Checked(object sender, RoutedEventArgs e) => CommitGlobalOutline();
+
+    private void GlobalOutlineCheck_Unchecked(object sender, RoutedEventArgs e) => CommitGlobalOutline();
+
+    private void CommitGlobalOutline()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-outline");
+        _host.Config.ShowElementOutline = GlobalOutlineCheck.IsChecked == true;
+        foreach (var visual in _host.Visuals)
+        {
+            _host.ApplyGlobalOutline(visual);
+            visual.ApplyConfig();
+        }
+
+        _host.SaveConfig();
+    }
+
+    private void OnGlobalOutlineColorCommitted(object? sender, EventArgs e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        var value = GlobalOutlineColorField.Text?.Trim();
+        if (!OverlayVisual.TryParseColor(value, out _))
+        {
+            GlobalOutlineColorField.Text = _host.Config.ElementOutlineColor;
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-outline-color");
+        _host.Config.ElementOutlineColor = value!;
+        foreach (var visual in _host.Visuals)
+        {
+            _host.ApplyGlobalOutline(visual);
+            visual.ApplyConfig();
+        }
+
+        _host.SaveConfig();
+    }
+
+    private void GlobalOutlineThicknessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-outline-thickness");
+        _host.Config.ElementOutlineThickness = GlobalOutlineThicknessSlider.Value;
+        GlobalOutlineThicknessValueText.Text = $"{GlobalOutlineThicknessSlider.Value:0.0}";
+        foreach (var visual in _host.Visuals)
+        {
+            _host.ApplyGlobalOutline(visual);
+            visual.ApplyConfig();
+        }
+
+        _host.SaveConfig();
+    }
+
+    private void AutoStartCheck_Checked(object sender, RoutedEventArgs e) => CommitAutoStart();
+
+    private void AutoStartCheck_Unchecked(object sender, RoutedEventArgs e) => CommitAutoStart();
+
+    private void CommitAutoStart()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.SetAutoStart(AutoStartCheck.IsChecked == true);
+    }
+
+    private void PreviewBackgroundCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || PreviewBackgroundCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        _host.SetPreviewBackdrop(PreviewBackgroundCombo.SelectedIndex);
+    }
 
     // ------------------------------------------------------------------
-    // Tabs, docking, collapsible sections
+    // Tabs and collapsible sections
     // ------------------------------------------------------------------
 
     private void TabButton_Click(object sender, RoutedEventArgs e)
@@ -1013,26 +1114,6 @@ public partial class MainWindow
         ElementsTab.Visibility = tab == "elements" ? Visibility.Visible : Visibility.Collapsed;
         GlobalTab.Visibility = tab == "global" ? Visibility.Visible : Visibility.Collapsed;
         LyricsTab.Visibility = tab == "lyrics" ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void HidePanelButton_Click(object sender, RoutedEventArgs e)
-    {
-        EditPanel.Visibility = Visibility.Collapsed;
-        RevealPanelButton.Visibility = _editMode ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void RevealPanelButton_Click(object sender, RoutedEventArgs e)
-    {
-        EditPanel.Visibility = Visibility.Visible;
-        RevealPanelButton.Visibility = Visibility.Collapsed;
-    }
-
-    private void DockPanelButton_Click(object sender, RoutedEventArgs e)
-    {
-        var dockLeft = EditPanel.HorizontalAlignment != HorizontalAlignment.Left;
-        EditPanel.HorizontalAlignment = dockLeft ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        EditPanel.Margin = dockLeft ? new Thickness(10, 10, 0, 10) : new Thickness(0, 10, 10, 10);
-        DockPanelButton.Content = dockLeft ? "⇥" : "⇄";
     }
 
     /// <summary>Toggles a collapsible section via its "▾/▸ 标题" header.</summary>
@@ -1075,7 +1156,7 @@ public partial class MainWindow
 
     private void CommitCoordinates()
     {
-        var selected = _selected;
+        var selected = _host.Selected;
         if (_loadingPanel || selected is null)
         {
             return;
@@ -1087,22 +1168,22 @@ public partial class MainWindow
             return;
         }
 
-        PushUndoSnapshot("coords");
+        _host.PushUndoSnapshot("coords");
         selected.MoveToRendered(x, y);
-        SaveConfig();
+        _host.SaveConfig();
     }
 
     /// <summary>Reflects the selected element's rendered top-left into the coordinate boxes.</summary>
-    private void SyncCoordinateBox()
+    internal void SyncCoordinateBox()
     {
-        if (_selected is null)
+        if (_host.Selected is null)
         {
             XCoordBox.Text = "";
             YCoordBox.Text = "";
             return;
         }
 
-        var bounds = _selected.RenderedBounds;
+        var bounds = _host.Selected.RenderedBounds;
         XCoordBox.Text = $"{bounds.Left:0}";
         YCoordBox.Text = $"{bounds.Top:0}";
     }
@@ -1164,4 +1245,26 @@ public partial class MainWindow
             combo.Items.Add(new ComboBoxItem { Content = family, FontFamily = new FontFamily(family) });
         }
     }
+
+    private void ApplyManualLyrics_Click(object sender, RoutedEventArgs e)
+        => ManualLyricsStatus.Text = _host.ApplyManualLyricsText(ManualLyricsBox.Text);
+
+    private static readonly ElementAlignment[] AlignmentValues =
+        { ElementAlignment.Left, ElementAlignment.Center, ElementAlignment.Right };
+
+    private static readonly TitleArtistLayout[] TitleLayoutValues =
+        { TitleArtistLayout.TitleFirst, TitleArtistLayout.ArtistFirst };
+
+    private static readonly string[] FontWeightValues = { "Normal", "Light", "SemiBold", "Bold" };
+
+    private static readonly KaraokeTransition[] KaraokeTransitionValues =
+        { KaraokeTransition.None, KaraokeTransition.Fade, KaraokeTransition.SlideUp, KaraokeTransition.SlideLeft };
+
+    private static readonly KaraokeSweepDirection[] KaraokeSweepDirectionValues =
+        { KaraokeSweepDirection.FollowAlignment, KaraokeSweepDirection.LeftToRight, KaraokeSweepDirection.RightToLeft, KaraokeSweepDirection.CenterOut };
+
+    private static readonly PieceAnchor[] AnchorValues =
+        { PieceAnchor.Top, PieceAnchor.Bottom, PieceAnchor.Left, PieceAnchor.Right, PieceAnchor.Center };
+
+    private static readonly string[] AnchorLabels = { "上方", "下方", "左侧", "右侧", "中心" };
 }

@@ -115,8 +115,6 @@ public partial class MainWindow
         };
         RootGrid.Children.Add(_editBanner);
         Panel.SetZIndex(_editBanner, 6);
-        Panel.SetZIndex(EditPanel, 8);
-        Panel.SetZIndex(RevealPanelButton, 8);
 
         _sizeLabel = new TextBlock
         {
@@ -185,14 +183,10 @@ public partial class MainWindow
             : Visibility.Collapsed;
     }
 
-    private void PreviewBackgroundCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    /// <summary>Sets the session preview backdrop from the editor's combo: 0 transparent, 1 dark, 2 light.</summary>
+    internal void SetPreviewBackdrop(int mode)
     {
-        if (_loadingSettings || PreviewBackgroundCombo.SelectedIndex < 0)
-        {
-            return;
-        }
-
-        _previewBackdropColor = PreviewBackgroundCombo.SelectedIndex switch
+        _previewBackdropColor = mode switch
         {
             1 => Color.FromRgb(0x20, 0x20, 0x20),
             2 => Color.FromRgb(0xE8, 0xE8, 0xE8),
@@ -373,8 +367,7 @@ public partial class MainWindow
         }
 
         ApplySelectionVisuals();
-        SyncListSelection();
-        SyncSelectedPanel();
+        _editor?.NotifySelectionChanged();
         UpdateAlignToolbar();
     }
 
@@ -479,6 +472,7 @@ public partial class MainWindow
         }
 
         SaveConfig();
+        _editor?.SyncCoordinateBox();
     }
 
     // ------------------------------------------------------------------
@@ -549,6 +543,7 @@ public partial class MainWindow
         }
 
         SaveConfig();
+        _editor?.SyncCoordinateBox();
     }
 
     private IEnumerable<OverlayVisual> SelectionTargets()
@@ -559,10 +554,10 @@ public partial class MainWindow
     // ------------------------------------------------------------------
 
     /// <summary>Snapshots the current element list as the state to return to on the next undo.</summary>
-    private void PushUndoSnapshot(string? coalesceKey = null)
+    internal void PushUndoSnapshot(string? coalesceKey = null)
         => _undoStack.Push(_config.Elements, coalesceKey);
 
-    private void UndoLastEdit()
+    internal void UndoLastEdit()
     {
         var snapshot = _undoStack.TryPop();
         if (snapshot is null)
@@ -578,10 +573,10 @@ public partial class MainWindow
 
     private void OnVisualGestureStarted(object? sender, EventArgs e) => PushUndoSnapshot();
 
-    private void OnVisualGestureEnded(object? sender, EventArgs e) => SyncCoordinateBox();
+    private void OnVisualGestureEnded(object? sender, EventArgs e) => _editor?.SyncCoordinateBox();
 
     /// <summary>Recreates every visual from the config; used by undo and layout import/reset.</summary>
-    private void RebuildAllVisuals()
+    internal void RebuildAllVisuals()
     {
         foreach (var visual in _visuals.ToArray())
         {
@@ -617,7 +612,7 @@ public partial class MainWindow
             RefreshElementVisibility();
         }
 
-        RebuildElementList();
+        _editor?.NotifyListChanged();
         Select(null);
     }
 
@@ -626,7 +621,7 @@ public partial class MainWindow
     // ------------------------------------------------------------------
 
     /// <summary>Deletes every selected element as one undoable step.</summary>
-    private void DeleteSelection()
+    internal void DeleteSelection()
     {
         var targets = SelectionTargets().ToArray();
         if (targets.Length == 0)
@@ -641,7 +636,7 @@ public partial class MainWindow
         }
 
         Select(null);
-        RebuildElementList();
+        _editor?.NotifyListChanged();
         RefreshElementVisibility();
         SaveConfig();
     }
@@ -687,7 +682,7 @@ public partial class MainWindow
         }
 
         ApplyZOrder();
-        RebuildElementList();
+        _editor?.NotifyListChanged();
         RefreshElementVisibility();
         Select(firstCreated);
         SaveConfig();
@@ -704,8 +699,7 @@ public partial class MainWindow
         _multiSelection.AddRange(_visuals);
         _selected = _visuals[^1];
         ApplySelectionVisuals();
-        SyncListSelection();
-        SyncSelectedPanel();
+        _editor?.NotifySelectionChanged();
         UpdateAlignToolbar();
     }
 
@@ -723,7 +717,7 @@ public partial class MainWindow
     }
 
     /// <summary>Applies a semantic layer move to both the visual list and the config list (they share one order).</summary>
-    private void MoveLayer(OverlayVisual visual, LayerMove move)
+    internal void MoveLayer(OverlayVisual visual, LayerMove move)
     {
         var index = _visuals.IndexOf(visual);
         if (index < 0 || !LayerOrder.Move(_visuals, index, move))
@@ -733,13 +727,12 @@ public partial class MainWindow
 
         LayerOrder.Move(_config.Elements, index, move);
         ApplyZOrder();
-        RebuildElementList();
-        SyncListSelection();
+        _editor?.NotifyListChanged();
         SaveConfig();
     }
 
     /// <summary>Reorders after a list drag-drop; takes the slot of the drop target item.</summary>
-    private void MoveLayerTo(OverlayVisual visual, int targetItemIndex)
+    internal void MoveLayerTo(OverlayVisual visual, int targetItemIndex)
     {
         var fromIndex = _visuals.IndexOf(visual);
         if (fromIndex < 0)
@@ -755,6 +748,7 @@ public partial class MainWindow
         }
 
         ApplyZOrder();
+        _editor?.NotifyListChanged();
         SaveConfig();
     }
 
@@ -798,26 +792,16 @@ public partial class MainWindow
             presets.Items.Add(Item(label, (_, _) =>
             {
                 Select(visual);
-                CommitSelectedConfig(selected => selected.ApplyPresetPosition(captured));
+                PushUndoSnapshot("preset");
+                visual.ApplyPresetPosition(captured);
+                SaveConfig();
+                _editor?.SyncCoordinateBox();
             }));
         }
 
         menu.Items.Add(presets);
         return menu;
     }
-
-    private static readonly (string Label, PresetPosition Preset)[] PresetLabels =
-    {
-        ("左上", PresetPosition.TopLeft),
-        ("顶部居中", PresetPosition.TopCenter),
-        ("右上", PresetPosition.TopRight),
-        ("左中", PresetPosition.MiddleLeft),
-        ("居中", PresetPosition.Center),
-        ("右中", PresetPosition.MiddleRight),
-        ("左下", PresetPosition.BottomLeft),
-        ("底部居中", PresetPosition.BottomCenter),
-        ("右下", PresetPosition.BottomRight),
-    };
 
     // ------------------------------------------------------------------
     // Size label

@@ -42,6 +42,16 @@ public sealed class AppConfig
     /// <summary>Global: whether the app starts with Windows (registry Run key). Default off.</summary>
     public bool AutoStart { get; set; }
 
+    /// <summary>Whether the editor window's saved bounds below are valid; false until the first edit session.</summary>
+    public bool EditorWindowBoundsSaved { get; set; }
+
+    /// <summary>Saved editor window bounds in DIPs, restored across sessions so the
+    /// resizable editor reopens where the user left it.</summary>
+    public double EditorWindowLeft { get; set; }
+    public double EditorWindowTop { get; set; }
+    public double EditorWindowWidth { get; set; }
+    public double EditorWindowHeight { get; set; }
+
     /// <summary>
     /// Whether the default element set has been seeded into this config. Once true, the
     /// app never seeds again — so a user who deletes every element keeps an empty list

@@ -11,7 +11,7 @@ namespace LyricOverlay.App;
 /// Layout plan management on the settings tab: export the whole configuration to a JSON
 /// file, import one back (with undo support), or reset to the factory element set.
 /// </summary>
-public partial class MainWindow
+public partial class EditorWindow
 {
     private void ExportLayout_Click(object sender, RoutedEventArgs e)
     {
@@ -27,7 +27,7 @@ public partial class MainWindow
 
         try
         {
-            File.WriteAllText(dialog.FileName, ConfigJson.Serialize(_config));
+            File.WriteAllText(dialog.FileName, ConfigJson.Serialize(_host.Config));
             LayoutIoStatus.Text = $"已导出到 {dialog.FileName}";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -72,18 +72,18 @@ public partial class MainWindow
             return;
         }
 
-        PushUndoSnapshot();
+        _host.PushUndoSnapshot();
         ConfigStore.Normalize(imported);
         DisplayLayout.MigrateElements(
             imported.Elements,
             imported.CanvasWidth, imported.CanvasHeight,
-            _currentBounds.Width, _currentBounds.Height);
-        _config.Elements = imported.Elements;
-        _config.CanvasWidth = _currentBounds.Width;
-        _config.CanvasHeight = _currentBounds.Height;
+            _host.CurrentBounds.Width, _host.CurrentBounds.Height);
+        _host.Config.Elements = imported.Elements;
+        _host.Config.CanvasWidth = _host.CurrentBounds.Width;
+        _host.Config.CanvasHeight = _host.CurrentBounds.Height;
 
-        RebuildAllVisuals();
-        SaveConfigNow();
+        _host.RebuildAllVisuals();
+        _host.SaveConfigNow();
         LayoutIoStatus.Text = $"已导入 {imported.Elements.Count} 个元素（可 Ctrl+Z 撤销）";
     }
 
@@ -100,12 +100,12 @@ public partial class MainWindow
             return;
         }
 
-        PushUndoSnapshot();
-        _config.Elements.Clear();
-        _config.Seeded = false;
-        SeedDefaultElementsIfMissing(_currentBounds);
-        RebuildAllVisuals();
-        SaveConfigNow();
-        LayoutIoStatus.Text = $"已恢复默认布局（{_config.Elements.Count} 个元素，可 Ctrl+Z 撤销）";
+        _host.PushUndoSnapshot();
+        _host.Config.Elements.Clear();
+        _host.Config.Seeded = false;
+        _host.ReSeedDefaultElements();
+        _host.RebuildAllVisuals();
+        _host.SaveConfigNow();
+        LayoutIoStatus.Text = $"已恢复默认布局（{_host.Config.Elements.Count} 个元素，可 Ctrl+Z 撤销）";
     }
 }
