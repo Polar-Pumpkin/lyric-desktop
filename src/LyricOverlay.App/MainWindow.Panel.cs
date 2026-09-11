@@ -983,12 +983,9 @@ public partial class MainWindow
     private static readonly KaraokeSweepDirection[] KaraokeSweepDirectionValues =
         { KaraokeSweepDirection.FollowAlignment, KaraokeSweepDirection.LeftToRight, KaraokeSweepDirection.RightToLeft, KaraokeSweepDirection.CenterOut };
 
-    private static readonly PresetPosition[] PresetPositions =
-    {
-        PresetPosition.TopLeft, PresetPosition.TopCenter, PresetPosition.TopRight,
-        PresetPosition.MiddleLeft, PresetPosition.Center, PresetPosition.MiddleRight,
-        PresetPosition.BottomLeft, PresetPosition.BottomCenter, PresetPosition.BottomRight,
-    };
+    /// <summary>Preset order shared with the context menu's preset submenu (see <see cref="PresetLabels"/>).</summary>
+    private static PresetPosition[] PresetPositions =>
+        PresetLabels.Select(preset => preset.Preset).ToArray();
 
     private static readonly PieceAnchor[] AnchorValues =
         { PieceAnchor.Top, PieceAnchor.Bottom, PieceAnchor.Left, PieceAnchor.Right, PieceAnchor.Center };

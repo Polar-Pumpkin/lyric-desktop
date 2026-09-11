@@ -55,9 +55,27 @@ public sealed class EditUndoStackTests
         clock.AdvanceMs(100);
         stack.Push(new List<ElementConfig> { new CoverConfig { Id = "before-drag", X = 3 } }, "nudge:cover-1");
 
-        // Two undo steps total: the keyed pushes collapsed into one, the unkeyed first stands alone.
-        Assert.Equal(3, Assert.IsType<CoverConfig>(stack.TryPop()![0]).X);
+        // Two undo steps total: the keyed pushes collapse into one whose snapshot is the
+        // gesture's first state (X=2, before the first keyed tick), the unkeyed push stands alone.
+        Assert.Equal(2, Assert.IsType<CoverConfig>(stack.TryPop()![0]).X);
         Assert.Equal(1, Assert.IsType<CoverConfig>(stack.TryPop()![0]).X);
+        Assert.False(stack.CanUndo);
+    }
+
+    [Fact]
+    public void Push_GestureLongerThanWindow_StillKeepsFirstSnapshotPerWindow()
+    {
+        var clock = new FakeClock();
+        var stack = new EditUndoStack(clock, coalesceWindowMs: 1000);
+        stack.Push(new List<ElementConfig> { new CoverConfig { Id = "c", X = 0 } }, "nudge");
+        for (var tick = 1; tick <= 5; tick++)
+        {
+            clock.AdvanceMs(700); // each push extends the window, none exceeds it from the last
+            stack.Push(new List<ElementConfig> { new CoverConfig { Id = "c", X = tick } }, "nudge");
+        }
+
+        // The continuous burst never let the window lapse, so one undo returns to X=0.
+        Assert.Equal(0, Assert.IsType<CoverConfig>(stack.TryPop()![0]).X);
         Assert.False(stack.CanUndo);
     }
 

@@ -37,7 +37,9 @@ public sealed class EditUndoStack
 
     /// <summary>
     /// Records the pre-mutation state. When <paramref name="coalesceKey"/> matches the last
-    /// entry's key within the coalesce window, that entry is replaced instead of extended.
+    /// entry's key within the coalesce window, the gesture window just extends: the stored
+    /// snapshot stays the gesture's first (true pre-gesture) state, so one undo returns to
+    /// before the whole drag/nudge burst.
     /// </summary>
     public void Push(IReadOnlyList<ElementConfig> elements, string? coalesceKey = null)
     {
@@ -47,7 +49,7 @@ public sealed class EditUndoStack
             && _entries[^1].Key == coalesceKey
             && now - _entries[^1].AtMs <= _coalesceWindowMs)
         {
-            _entries[^1] = new Entry(coalesceKey, now, Snapshot(elements));
+            _entries[^1] = _entries[^1] with { AtMs = now };
             return;
         }
 

@@ -60,16 +60,16 @@ public partial class MainWindow
         };
         RootGrid.Children.Insert(0, _previewBackground);
 
-        foreach (var (alignment, thickness) in new[]
-                 {
-                     (VerticalAlignment.Top, new Thickness(0)),
-                     (VerticalAlignment.Bottom, new Thickness(0)),
-                 })
+        void AddEdge(bool vertical, bool negativeSide)
         {
             var gradient = new LinearGradientBrush
             {
-                StartPoint = new Point(0, alignment == VerticalAlignment.Top ? 0 : 1),
-                EndPoint = new Point(0, alignment == VerticalAlignment.Top ? 1 : 0),
+                StartPoint = vertical
+                    ? new Point(negativeSide ? 0 : 1, 0)
+                    : new Point(0, negativeSide ? 0 : 1),
+                EndPoint = vertical
+                    ? new Point(negativeSide ? 1 : 0, 0)
+                    : new Point(0, negativeSide ? 1 : 0),
                 GradientStops =
                 {
                     new GradientStop(Color.FromArgb(0x59, 0x00, 0x00, 0x00), 0),
@@ -79,9 +79,10 @@ public partial class MainWindow
             var edge = new Rectangle
             {
                 Fill = gradient,
-                Height = VignetteThickness,
-                VerticalAlignment = alignment,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Width = vertical ? VignetteThickness : double.NaN,
+                Height = vertical ? double.NaN : VignetteThickness,
+                HorizontalAlignment = vertical ? (negativeSide ? HorizontalAlignment.Left : HorizontalAlignment.Right) : HorizontalAlignment.Stretch,
+                VerticalAlignment = vertical ? VerticalAlignment.Stretch : (negativeSide ? VerticalAlignment.Top : VerticalAlignment.Bottom),
                 IsHitTestVisible = false,
                 Visibility = Visibility.Collapsed,
             };
@@ -89,6 +90,11 @@ public partial class MainWindow
             Panel.SetZIndex(edge, 5);
             _vignetteEdges.Add(edge);
         }
+
+        AddEdge(vertical: true, negativeSide: true);
+        AddEdge(vertical: true, negativeSide: false);
+        AddEdge(vertical: false, negativeSide: true);
+        AddEdge(vertical: false, negativeSide: false);
 
         _editBanner = new Border
         {

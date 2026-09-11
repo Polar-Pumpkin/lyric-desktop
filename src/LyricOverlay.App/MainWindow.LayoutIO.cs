@@ -51,7 +51,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            LayoutIoStatus.Text = $"导入失败：文件无法读取或格式不正确";
+            LayoutIoStatus.Text = "导入失败：文件无法读取或格式不正确";
             return;
         }
 

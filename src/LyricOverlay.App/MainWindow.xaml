@@ -15,7 +15,7 @@
         Loaded="OnLoaded"
         Closed="OnClosed">
     <Grid x:Name="RootGrid">
-        <Canvas x:Name="OverlayCanvas" MouseLeftButtonDown="OverlayCanvas_MouseLeftButtonDown" />
+        <Canvas x:Name="OverlayCanvas" Background="Transparent" MouseLeftButtonDown="OverlayCanvas_MouseLeftButtonDown" />
 
         <Button x:Name="RevealPanelButton" Content="⇤ 面板" Padding="8,3"
                 HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0"
@@ -199,275 +199,305 @@
                             </StackPanel>
 
                             <StackPanel x:Name="CoverPanelSection" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="WidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinCoverSize}"
-                                            Maximum="{x:Static core:ElementResizePolicy.MaxCoverSize}" Width="130"
-                                            ValueChanged="WidthSlider_ValueChanged" />
-                                    <TextBox x:Name="WidthValueText" Width="42" TextAlignment="Right" />
-                                </StackPanel>
+                                <TextBlock Text="▾ 封面" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                           Margin="0,12,0,0" Cursor="Hand"
+                                           MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="CoverPanelRows" />
+                                <StackPanel x:Name="CoverPanelRows">
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="WidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinCoverSize}"
+                                                Maximum="{x:Static core:ElementResizePolicy.MaxCoverSize}" Width="130"
+                                                ValueChanged="WidthSlider_ValueChanged" />
+                                        <TextBox x:Name="WidthValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="HeightSlider" Minimum="{x:Static core:ElementResizePolicy.MinCoverSize}"
-                                            Maximum="{x:Static core:ElementResizePolicy.MaxCoverSize}" Width="130"
-                                            ValueChanged="HeightSlider_ValueChanged" />
-                                    <TextBox x:Name="HeightValueText" Width="42" TextAlignment="Right" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="HeightSlider" Minimum="{x:Static core:ElementResizePolicy.MinCoverSize}"
+                                                Maximum="{x:Static core:ElementResizePolicy.MaxCoverSize}" Width="130"
+                                                ValueChanged="HeightSlider_ValueChanged" />
+                                        <TextBox x:Name="HeightValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="ProgressPanelSection" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="样式" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <ComboBox x:Name="ProgressStyleCombo" Width="180"
-                                              SelectionChanged="ProgressStyleCombo_SelectionChanged">
-                                        <ComboBoxItem Content="条形" Tag="Bar" />
-                                        <ComboBoxItem Content="环形" Tag="Ring" />
-                                        <ComboBoxItem Content="无" Tag="None" />
-                                    </ComboBox>
-                                </StackPanel>
-
-                                <StackPanel x:Name="ProgressBarGroup">
+                                <TextBlock Text="▾ 进度" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                           Margin="0,12,0,0" Cursor="Hand"
+                                           MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="ProgressPanelRows" />
+                                <StackPanel x:Name="ProgressPanelRows">
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                        <Slider x:Name="BarWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinBarWidth}"
-                                                Maximum="{x:Static core:ElementResizePolicy.MaxBarWidth}" Width="130"
-                                                ValueChanged="BarWidthSlider_ValueChanged" />
-                                        <TextBox x:Name="BarWidthValueText" Width="42" TextAlignment="Right" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <StackPanel x:Name="ProgressRingGroup" Visibility="Collapsed">
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="直径" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                        <Slider x:Name="RingDiameterSlider"
-                                                Minimum="{x:Static core:ElementResizePolicy.MinRingDiameter}"
-                                                Maximum="{x:Static core:ElementResizePolicy.MaxRingDiameter}" Width="130"
-                                                ValueChanged="RingDiameterSlider_ValueChanged" />
-                                        <TextBox x:Name="RingDiameterValueText" Width="42" TextAlignment="Right" />
+                                        <TextBlock Text="样式" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <ComboBox x:Name="ProgressStyleCombo" Width="180"
+                                                  SelectionChanged="ProgressStyleCombo_SelectionChanged">
+                                            <ComboBoxItem Content="条形" Tag="Bar" />
+                                            <ComboBoxItem Content="环形" Tag="Ring" />
+                                            <ComboBoxItem Content="无" Tag="None" />
+                                        </ComboBox>
                                     </StackPanel>
 
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="厚度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                        <Slider x:Name="RingThicknessSlider"
-                                                Minimum="{x:Static core:ElementResizePolicy.MinRingThickness}"
-                                                Maximum="{x:Static core:ElementResizePolicy.MaxRingThickness}" Width="130"
-                                                ValueChanged="RingThicknessSlider_ValueChanged" />
-                                        <TextBox x:Name="RingThicknessValueText" Width="42" TextAlignment="Right" />
+                                    <StackPanel x:Name="ProgressBarGroup">
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                            <Slider x:Name="BarWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinBarWidth}"
+                                                    Maximum="{x:Static core:ElementResizePolicy.MaxBarWidth}" Width="130"
+                                                    ValueChanged="BarWidthSlider_ValueChanged" />
+                                            <TextBox x:Name="BarWidthValueText" Width="42" TextAlignment="Right" />
+                                        </StackPanel>
                                     </StackPanel>
-                                </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="文本间距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="TextSpacingSlider" Minimum="0" Maximum="40" Width="130"
-                                            ValueChanged="TextSpacingSlider_ValueChanged" />
-                                    <TextBox x:Name="TextSpacingValueText" Width="42" TextAlignment="Right" />
-                                </StackPanel>
+                                    <StackPanel x:Name="ProgressRingGroup" Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="直径" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                            <Slider x:Name="RingDiameterSlider"
+                                                    Minimum="{x:Static core:ElementResizePolicy.MinRingDiameter}"
+                                                    Maximum="{x:Static core:ElementResizePolicy.MaxRingDiameter}" Width="130"
+                                                    ValueChanged="RingDiameterSlider_ValueChanged" />
+                                            <TextBox x:Name="RingDiameterValueText" Width="42" TextAlignment="Right" />
+                                        </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="已播时间" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <CheckBox x:Name="ElapsedVisibleCheck" VerticalAlignment="Center"
-                                              Checked="ElapsedVisibleCheck_Checked"
-                                              Unchecked="ElapsedVisibleCheck_Unchecked" />
-                                    <ComboBox x:Name="ElapsedAnchorCombo" Width="94" Margin="8,0,0,0"
-                                              SelectionChanged="ElapsedAnchorCombo_SelectionChanged" />
-                                </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="厚度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                            <Slider x:Name="RingThicknessSlider"
+                                                    Minimum="{x:Static core:ElementResizePolicy.MinRingThickness}"
+                                                    Maximum="{x:Static core:ElementResizePolicy.MaxRingThickness}" Width="130"
+                                                    ValueChanged="RingThicknessSlider_ValueChanged" />
+                                            <TextBox x:Name="RingThicknessValueText" Width="42" TextAlignment="Right" />
+                                        </StackPanel>
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="剩余时间" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <CheckBox x:Name="RemainingVisibleCheck" VerticalAlignment="Center"
-                                              Checked="RemainingVisibleCheck_Checked"
-                                              Unchecked="RemainingVisibleCheck_Unchecked" />
-                                    <ComboBox x:Name="RemainingAnchorCombo" Width="94" Margin="8,0,0,0"
-                                              SelectionChanged="RemainingAnchorCombo_SelectionChanged" />
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="文本间距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="TextSpacingSlider" Minimum="0" Maximum="40" Width="130"
+                                                ValueChanged="TextSpacingSlider_ValueChanged" />
+                                        <TextBox x:Name="TextSpacingValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="总时长" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <CheckBox x:Name="TotalVisibleCheck" VerticalAlignment="Center"
-                                              Checked="TotalVisibleCheck_Checked"
-                                              Unchecked="TotalVisibleCheck_Unchecked" />
-                                    <ComboBox x:Name="TotalAnchorCombo" Width="94" Margin="8,0,0,0"
-                                              SelectionChanged="TotalAnchorCombo_SelectionChanged" />
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="已播时间" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <CheckBox x:Name="ElapsedVisibleCheck" VerticalAlignment="Center"
+                                                  Checked="ElapsedVisibleCheck_Checked"
+                                                  Unchecked="ElapsedVisibleCheck_Unchecked" />
+                                        <ComboBox x:Name="ElapsedAnchorCombo" Width="94" Margin="8,0,0,0"
+                                                  SelectionChanged="ElapsedAnchorCombo_SelectionChanged" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="百分比" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <CheckBox x:Name="PercentVisibleCheck" VerticalAlignment="Center"
-                                              Checked="PercentVisibleCheck_Checked"
-                                              Unchecked="PercentVisibleCheck_Unchecked" />
-                                    <ComboBox x:Name="PercentAnchorCombo" Width="94" Margin="8,0,0,0"
-                                              SelectionChanged="PercentAnchorCombo_SelectionChanged" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="剩余时间" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <CheckBox x:Name="RemainingVisibleCheck" VerticalAlignment="Center"
+                                                  Checked="RemainingVisibleCheck_Checked"
+                                                  Unchecked="RemainingVisibleCheck_Unchecked" />
+                                        <ComboBox x:Name="RemainingAnchorCombo" Width="94" Margin="8,0,0,0"
+                                                  SelectionChanged="RemainingAnchorCombo_SelectionChanged" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="总时长" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <CheckBox x:Name="TotalVisibleCheck" VerticalAlignment="Center"
+                                                  Checked="TotalVisibleCheck_Checked"
+                                                  Unchecked="TotalVisibleCheck_Unchecked" />
+                                        <ComboBox x:Name="TotalAnchorCombo" Width="94" Margin="8,0,0,0"
+                                                  SelectionChanged="TotalAnchorCombo_SelectionChanged" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="百分比" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <CheckBox x:Name="PercentVisibleCheck" VerticalAlignment="Center"
+                                                  Checked="PercentVisibleCheck_Checked"
+                                                  Unchecked="PercentVisibleCheck_Unchecked" />
+                                        <ComboBox x:Name="PercentAnchorCombo" Width="94" Margin="8,0,0,0"
+                                                  SelectionChanged="PercentAnchorCombo_SelectionChanged" />
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="VolumePanelSection" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="样式" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <ComboBox x:Name="VolumeStyleCombo" Width="180"
-                                              SelectionChanged="VolumeStyleCombo_SelectionChanged">
-                                        <ComboBoxItem Content="条形" Tag="Bar" />
-                                        <ComboBoxItem Content="环形" Tag="Ring" />
-                                        <ComboBoxItem Content="无" Tag="None" />
-                                    </ComboBox>
-                                </StackPanel>
-
-                                <StackPanel x:Name="VolumeBarGroup">
+                                <TextBlock Text="▾ 音量" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                           Margin="0,12,0,0" Cursor="Hand"
+                                           MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="VolumePanelRows" />
+                                <StackPanel x:Name="VolumePanelRows">
                                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                        <Slider x:Name="VolumeBarWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinBarWidth}"
-                                                Maximum="{x:Static core:ElementResizePolicy.MaxBarWidth}" Width="130"
-                                                ValueChanged="VolumeBarWidthSlider_ValueChanged" />
-                                        <TextBox x:Name="VolumeBarWidthValueText" Width="42" TextAlignment="Right" />
-                                    </StackPanel>
-                                </StackPanel>
-
-                                <StackPanel x:Name="VolumeRingGroup" Visibility="Collapsed">
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="直径" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                        <Slider x:Name="VolumeRingDiameterSlider"
-                                                Minimum="{x:Static core:ElementResizePolicy.MinRingDiameter}"
-                                                Maximum="{x:Static core:ElementResizePolicy.MaxRingDiameter}" Width="130"
-                                                ValueChanged="VolumeRingDiameterSlider_ValueChanged" />
-                                        <TextBox x:Name="VolumeRingDiameterValueText" Width="42" TextAlignment="Right" />
+                                        <TextBlock Text="样式" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <ComboBox x:Name="VolumeStyleCombo" Width="180"
+                                                  SelectionChanged="VolumeStyleCombo_SelectionChanged">
+                                            <ComboBoxItem Content="条形" Tag="Bar" />
+                                            <ComboBoxItem Content="环形" Tag="Ring" />
+                                            <ComboBoxItem Content="无" Tag="None" />
+                                        </ComboBox>
                                     </StackPanel>
 
-                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                        <TextBlock Text="厚度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                        <Slider x:Name="VolumeRingThicknessSlider"
-                                                Minimum="{x:Static core:ElementResizePolicy.MinRingThickness}"
-                                                Maximum="{x:Static core:ElementResizePolicy.MaxRingThickness}" Width="130"
-                                                ValueChanged="VolumeRingThicknessSlider_ValueChanged" />
-                                        <TextBox x:Name="VolumeRingThicknessValueText" Width="42" TextAlignment="Right" />
+                                    <StackPanel x:Name="VolumeBarGroup">
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="条宽" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                            <Slider x:Name="VolumeBarWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinBarWidth}"
+                                                    Maximum="{x:Static core:ElementResizePolicy.MaxBarWidth}" Width="130"
+                                                    ValueChanged="VolumeBarWidthSlider_ValueChanged" />
+                                            <TextBox x:Name="VolumeBarWidthValueText" Width="42" TextAlignment="Right" />
+                                        </StackPanel>
                                     </StackPanel>
-                                </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="文本间距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="VolumeTextSpacingSlider" Minimum="0" Maximum="40" Width="130"
-                                            ValueChanged="VolumeTextSpacingSlider_ValueChanged" />
-                                    <TextBox x:Name="VolumeTextSpacingValueText" Width="42" TextAlignment="Right" />
-                                </StackPanel>
+                                    <StackPanel x:Name="VolumeRingGroup" Visibility="Collapsed">
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="直径" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                            <Slider x:Name="VolumeRingDiameterSlider"
+                                                    Minimum="{x:Static core:ElementResizePolicy.MinRingDiameter}"
+                                                    Maximum="{x:Static core:ElementResizePolicy.MaxRingDiameter}" Width="130"
+                                                    ValueChanged="VolumeRingDiameterSlider_ValueChanged" />
+                                            <TextBox x:Name="VolumeRingDiameterValueText" Width="42" TextAlignment="Right" />
+                                        </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="音量图标" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <CheckBox x:Name="VolumeIconCheck" VerticalAlignment="Center"
-                                              Checked="VolumeIconCheck_Checked"
-                                              Unchecked="VolumeIconCheck_Unchecked" />
-                                    <ComboBox x:Name="VolumeIconAnchorCombo" Width="94" Margin="8,0,0,0"
-                                              SelectionChanged="VolumeIconAnchorCombo_SelectionChanged" />
-                                </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <TextBlock Text="厚度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                            <Slider x:Name="VolumeRingThicknessSlider"
+                                                    Minimum="{x:Static core:ElementResizePolicy.MinRingThickness}"
+                                                    Maximum="{x:Static core:ElementResizePolicy.MaxRingThickness}" Width="130"
+                                                    ValueChanged="VolumeRingThicknessSlider_ValueChanged" />
+                                            <TextBox x:Name="VolumeRingThicknessValueText" Width="42" TextAlignment="Right" />
+                                        </StackPanel>
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="百分比" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <CheckBox x:Name="VolumePercentCheck" VerticalAlignment="Center"
-                                              Checked="VolumePercentCheck_Checked"
-                                              Unchecked="VolumePercentCheck_Unchecked" />
-                                    <ComboBox x:Name="VolumePercentAnchorCombo" Width="94" Margin="8,0,0,0"
-                                              SelectionChanged="VolumePercentAnchorCombo_SelectionChanged" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="文本间距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="VolumeTextSpacingSlider" Minimum="0" Maximum="40" Width="130"
+                                                ValueChanged="VolumeTextSpacingSlider_ValueChanged" />
+                                        <TextBox x:Name="VolumeTextSpacingValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="音量图标" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <CheckBox x:Name="VolumeIconCheck" VerticalAlignment="Center"
+                                                  Checked="VolumeIconCheck_Checked"
+                                                  Unchecked="VolumeIconCheck_Unchecked" />
+                                        <ComboBox x:Name="VolumeIconAnchorCombo" Width="94" Margin="8,0,0,0"
+                                                  SelectionChanged="VolumeIconAnchorCombo_SelectionChanged" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="百分比" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <CheckBox x:Name="VolumePercentCheck" VerticalAlignment="Center"
+                                                  Checked="VolumePercentCheck_Checked"
+                                                  Unchecked="VolumePercentCheck_Unchecked" />
+                                        <ComboBox x:Name="VolumePercentAnchorCombo" Width="94" Margin="8,0,0,0"
+                                                  SelectionChanged="VolumePercentAnchorCombo_SelectionChanged" />
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="TitlePanelSection" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="TitleWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinTitleWidth}"
-                                            Maximum="{x:Static core:ElementResizePolicy.MaxTitleWidth}" Width="130"
-                                            ValueChanged="TitleWidthSlider_ValueChanged" />
-                                    <TextBox x:Name="TitleWidthValueText" Width="42" TextAlignment="Right" />
-                                </StackPanel>
+                                <TextBlock Text="▾ 标题+作者" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                           Margin="0,12,0,0" Cursor="Hand"
+                                           MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="TitlePanelRows" />
+                                <StackPanel x:Name="TitlePanelRows">
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="TitleWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinTitleWidth}"
+                                                Maximum="{x:Static core:ElementResizePolicy.MaxTitleWidth}" Width="130"
+                                                ValueChanged="TitleWidthSlider_ValueChanged" />
+                                        <TextBox x:Name="TitleWidthValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="次序" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <ComboBox x:Name="TitleLayoutCombo" Width="180"
-                                              SelectionChanged="TitleLayoutCombo_SelectionChanged">
-                                        <ComboBoxItem Content="标题在上" Tag="TitleFirst" />
-                                        <ComboBoxItem Content="作者在上" Tag="ArtistFirst" />
-                                    </ComboBox>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="次序" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <ComboBox x:Name="TitleLayoutCombo" Width="180"
+                                                  SelectionChanged="TitleLayoutCombo_SelectionChanged">
+                                            <ComboBoxItem Content="标题在上" Tag="TitleFirst" />
+                                            <ComboBoxItem Content="作者在上" Tag="ArtistFirst" />
+                                        </ComboBox>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="LyricsPanelSection" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="LyricsHeightSlider" Minimum="{x:Static core:ElementResizePolicy.MinViewportHeight}"
-                                            Maximum="{x:Static core:ElementResizePolicy.MaxViewportHeight}" Width="130"
-                                            ValueChanged="LyricsHeightSlider_ValueChanged" />
-                                    <TextBox x:Name="LyricsHeightValueText" Width="42" TextAlignment="Right" />
-                                </StackPanel>
+                                <TextBlock Text="▾ 多行歌词" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                           Margin="0,12,0,0" Cursor="Hand"
+                                           MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="LyricsPanelRows" />
+                                <StackPanel x:Name="LyricsPanelRows">
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="高度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="LyricsHeightSlider" Minimum="{x:Static core:ElementResizePolicy.MinViewportHeight}"
+                                                Maximum="{x:Static core:ElementResizePolicy.MaxViewportHeight}" Width="130"
+                                                ValueChanged="LyricsHeightSlider_ValueChanged" />
+                                        <TextBox x:Name="LyricsHeightValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="行距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="LineSpacingSlider" Minimum="0" Maximum="80" Width="130"
-                                            ValueChanged="LineSpacingSlider_ValueChanged" />
-                                    <TextBox x:Name="LineSpacingValueText" Width="42" TextAlignment="Right" />
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="行距" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="LineSpacingSlider" Minimum="0" Maximum="80" Width="130"
+                                                ValueChanged="LineSpacingSlider_ValueChanged" />
+                                        <TextBox x:Name="LineSpacingValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="MaxWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinMaxWidth}"
-                                            Maximum="{x:Static core:ElementResizePolicy.MaxMaxWidth}" Width="130"
-                                            ValueChanged="MaxWidthSlider_ValueChanged" />
-                                    <TextBox x:Name="MaxWidthValueText" Width="42" TextAlignment="Right" />
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="MaxWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinMaxWidth}"
+                                                Maximum="{x:Static core:ElementResizePolicy.MaxMaxWidth}" Width="130"
+                                                ValueChanged="MaxWidthSlider_ValueChanged" />
+                                        <TextBox x:Name="MaxWidthValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="显示翻译" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <CheckBox x:Name="ShowTranslationCheck" VerticalAlignment="Center"
-                                              Checked="ShowTranslationCheck_Checked"
-                                              Unchecked="ShowTranslationCheck_Unchecked" />
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="显示翻译" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <CheckBox x:Name="ShowTranslationCheck" VerticalAlignment="Center"
+                                                  Checked="ShowTranslationCheck_Checked"
+                                                  Unchecked="ShowTranslationCheck_Unchecked" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="高亮倍数" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="CurrentLineScaleSlider" Minimum="1" Maximum="2" TickFrequency="0.01"
-                                            IsSnapToTickEnabled="True" Width="130"
-                                            ValueChanged="CurrentLineScaleSlider_ValueChanged" />
-                                    <TextBox x:Name="CurrentLineScaleValueText" Width="42" TextAlignment="Right" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="高亮倍数" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="CurrentLineScaleSlider" Minimum="1" Maximum="2" TickFrequency="0.01"
+                                                IsSnapToTickEnabled="True" Width="130"
+                                                ValueChanged="CurrentLineScaleSlider_ValueChanged" />
+                                        <TextBox x:Name="CurrentLineScaleValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
 
                             <StackPanel x:Name="KaraokePanelSection" Visibility="Collapsed">
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="完成色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <local:ColorField x:Name="KaraokeColorField"
-                                                      ColorCommitted="OnKaraokeColorCommitted" />
-                                </StackPanel>
+                                <TextBlock Text="▾ 卡拉 OK" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                           Margin="0,12,0,0" Cursor="Hand"
+                                           MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="KaraokePanelRows" />
+                                <StackPanel x:Name="KaraokePanelRows">
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="完成色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <local:ColorField x:Name="KaraokeColorField"
+                                                          ColorCommitted="OnKaraokeColorCommitted" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="未完成色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <local:ColorField x:Name="KaraokeRemainingColorField"
-                                                      ColorCommitted="OnKaraokeRemainingColorCommitted" />
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="未完成色" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <local:ColorField x:Name="KaraokeRemainingColorField"
+                                                          ColorCommitted="OnKaraokeRemainingColorCommitted" />
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="切换动画" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <ComboBox x:Name="KaraokeTransitionCombo" Width="180"
-                                              SelectionChanged="KaraokeTransitionCombo_SelectionChanged">
-                                        <ComboBoxItem Content="无" Tag="None" />
-                                        <ComboBoxItem Content="淡入" Tag="Fade" />
-                                        <ComboBoxItem Content="上滑" Tag="SlideUp" />
-                                        <ComboBoxItem Content="左滑" Tag="SlideLeft" />
-                                    </ComboBox>
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="切换动画" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <ComboBox x:Name="KaraokeTransitionCombo" Width="180"
+                                                  SelectionChanged="KaraokeTransitionCombo_SelectionChanged">
+                                            <ComboBoxItem Content="无" Tag="None" />
+                                            <ComboBoxItem Content="淡入" Tag="Fade" />
+                                            <ComboBoxItem Content="上滑" Tag="SlideUp" />
+                                            <ComboBoxItem Content="左滑" Tag="SlideLeft" />
+                                        </ComboBox>
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="扫色方向" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <ComboBox x:Name="KaraokeSweepDirectionCombo" Width="180"
-                                              SelectionChanged="KaraokeSweepDirectionCombo_SelectionChanged">
-                                        <ComboBoxItem Content="跟随对齐" Tag="FollowAlignment" />
-                                        <ComboBoxItem Content="从左到右" Tag="LeftToRight" />
-                                        <ComboBoxItem Content="从右到左" Tag="RightToLeft" />
-                                        <ComboBoxItem Content="从中间展开" Tag="CenterOut" />
-                                    </ComboBox>
-                                </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="扫色方向" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <ComboBox x:Name="KaraokeSweepDirectionCombo" Width="180"
+                                                  SelectionChanged="KaraokeSweepDirectionCombo_SelectionChanged">
+                                            <ComboBoxItem Content="跟随对齐" Tag="FollowAlignment" />
+                                            <ComboBoxItem Content="从左到右" Tag="LeftToRight" />
+                                            <ComboBoxItem Content="从右到左" Tag="RightToLeft" />
+                                            <ComboBoxItem Content="从中间展开" Tag="CenterOut" />
+                                        </ComboBox>
+                                    </StackPanel>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
-                                    <Slider x:Name="KaraokeMaxWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinMaxWidth}"
-                                            Maximum="{x:Static core:ElementResizePolicy.MaxMaxWidth}" Width="130"
-                                            ValueChanged="KaraokeMaxWidthSlider_ValueChanged" />
-                                    <TextBox x:Name="KaraokeMaxWidthValueText" Width="42" TextAlignment="Right" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="最大宽度" Width="70" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                        <Slider x:Name="KaraokeMaxWidthSlider" Minimum="{x:Static core:ElementResizePolicy.MinMaxWidth}"
+                                                Maximum="{x:Static core:ElementResizePolicy.MaxMaxWidth}" Width="130"
+                                                ValueChanged="KaraokeMaxWidthSlider_ValueChanged" />
+                                        <TextBox x:Name="KaraokeMaxWidthValueText" Width="42" TextAlignment="Right" />
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>
