@@ -21,8 +21,14 @@ public abstract class OverlayVisual
     /// <summary>Drag distance (DIPs) within which positions snap to alignment candidates.</summary>
     private const double SnapDistance = 8;
 
+    /// <summary>Opacity multiplier applied to elements hidden by config while edit mode ghosts them.</summary>
+    private const double GhostOpacity = 0.35;
+
     /// <summary>Color of the dashed alignment guides shown while snapping during a drag.</summary>
     private static readonly Color GuideColor = Color.FromArgb(0xFF, 0x44, 0xAA, 0xFF);
+
+    /// <summary>Color of the dashed placeholder box drawn around hidden (ghosted) elements.</summary>
+    private static readonly Color GhostColor = Color.FromArgb(0x88, 0xAA, 0xAA, 0xAA);
 
     /// <summary>Shared drop shadow cast by every element's content while the global setting is on.</summary>
     private static readonly DropShadowEffect ContentShadow = CreateContentShadow();
@@ -57,7 +63,14 @@ public abstract class OverlayVisual
     public ElementConfig Config { get; }
 
     /// <summary>Label shown in the edit panel for this element type.</summary>
-    public virtual string DisplayName => $"元素（{Config.Id}）";
+    public virtual string DisplayName => DisplayNameOf("元素", Config);
+
+    /// <summary>
+    /// Composes the editor label: the user's custom instance name when set, otherwise
+    /// the type label plus the generated id.
+    /// </summary>
+    protected static string DisplayNameOf(string typeLabel, ElementConfig config)
+        => config.Name.Length > 0 ? config.Name : $"{typeLabel}（{config.Id}）";
 
     /// <summary>Top-level element container placed on the overlay canvas.</summary>
     public Grid Root { get; }
@@ -90,6 +103,57 @@ public abstract class OverlayVisual
     /// </summary>
     public Func<IEnumerable<OverlayVisual>>? SnapTargetProvider { get; set; }
 
+    /// <summary>
+    /// Peer elements that move rigidly together with this one during a drag (the rest of
+    /// the multi-selection); wired by the host window. Null or empty = solo drag.
+    /// </summary>
+    public Func<IEnumerable<OverlayVisual>>? DragPeersProvider { get; set; }
+
+    /// <summary>Raised when an interactive move/resize gesture starts (drag or corner resize), so the host can snapshot undo state.</summary>
+    public event EventHandler? EditGestureStarted;
+
+    /// <summary>Raised when the gesture ends, so the host can refresh coordinate displays and persist.</summary>
+    public event EventHandler? EditGestureEnded;
+
+    /// <summary>Whether edit mode currently forces this element visible (hidden ones as ghosts).</summary>
+    public bool EditModeActive { get; private set; }
+
+    /// <summary>
+    /// Switches the edit-mode presentation on the visual. The host re-runs
+    /// <see cref="RefreshVisibility"/> right after, which decides ghosting and visibility.
+    /// </summary>
+    public void SetEditMode(bool active)
+    {
+        if (EditModeActive == active)
+        {
+            return;
+        }
+
+        EditModeActive = active;
+        if (!active)
+        {
+            GhostBox.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>The element's current rendered rectangle in canvas coordinates (z-order, align, marquee hit tests).</summary>
+    public ElementBounds RenderedBounds => new(Canvas.GetLeft(Root), Canvas.GetTop(Root), Root.ActualWidth, Root.ActualHeight);
+
+    /// <summary>Moves the element by a delta from its current rendered position, clamped into the canvas (anchor-aware).</summary>
+    public void MoveBy(double dx, double dy) => MoveToRendered(_renderedLeft + dx, _renderedTop + dy);
+
+    /// <summary>
+    /// Moves the element so its rendered top-left lands on the given canvas point, clamped
+    /// into the canvas; anchor-aware, so aligned types keep Config.X as the anchor point.
+    /// </summary>
+    public void MoveToRendered(double left, double top)
+    {
+        var anchorOffset = PositionAnchorsToAlignment ? AnchorFraction * Root.ActualWidth : 0;
+        Config.X = Clamp(left + anchorOffset, MinAnchorX(), MaxAnchorX());
+        Config.Y = Clamp(top, 0, Math.Max(0, _canvas.ActualHeight - Root.ActualHeight));
+        ApplyPosition();
+    }
+
     private double _lastPositionedWidth = double.NaN;
 
     /// <summary>
@@ -106,10 +170,14 @@ public abstract class OverlayVisual
     /// <summary>Applies every property derived from <see cref="Config"/> (position, opacity, fonts...).</summary>
     public virtual void ApplyConfig()
     {
-        Root.Opacity = Config.Opacity;
+        ApplyOpacity();
         ApplyShadow();
         ApplyPosition();
     }
+
+    /// <summary>Root opacity from config; hidden elements render dimmed while edit mode ghosts them.</summary>
+    private void ApplyOpacity()
+        => Root.Opacity = EditModeActive && !Config.Visible ? Config.Opacity * GhostOpacity : Config.Opacity;
 
     /// <summary>Global shadow setting from the settings page; applies to all elements.</summary>
     public bool GlobalShowShadow { get; set; } = true;
@@ -229,11 +297,29 @@ public abstract class OverlayVisual
     protected static FontStyle BuildFontStyle(TextElementConfig config) =>
         config.FontStyle == "Italic" ? FontStyles.Italic : FontStyles.Normal;
 
-    /// <summary>Refreshes whether the element is shown, based on host state and own content.</summary>
+    /// <summary>
+    /// Refreshes whether the element is shown, based on host state and its own content.
+    /// Edit mode keeps every configured element visible — hidden ones as dimmed ghosts
+    /// with a dashed placeholder box — so nothing becomes unselectable or unplaceable
+    /// just because the player is offline, the track has no lyrics, or the element is
+    /// switched off.
+    /// </summary>
     public virtual void RefreshVisibility(bool ypmAvailable, bool hasTrack)
-        => Root.Visibility = ypmAvailable && hasTrack && Config.Visible && HasContent
+    {
+        if (EditModeActive)
+        {
+            Root.Visibility = Visibility.Visible;
+            ApplyOpacity();
+            GhostBox.Visibility = Config.Visible ? Visibility.Collapsed : Visibility.Visible;
+            return;
+        }
+
+        Root.Visibility = ypmAvailable && hasTrack && Config.Visible && HasContent
             ? Visibility.Visible
             : Visibility.Collapsed;
+        ApplyOpacity();
+        GhostBox.Visibility = Visibility.Collapsed;
+    }
 
     /// <summary>Shows or hides the selection box and resize handles (edit mode).</summary>
     public void SetSelected(bool selected)
@@ -252,8 +338,29 @@ public abstract class OverlayVisual
         _dragStart = e.GetPosition(_canvas);
         _dragOriginX = _renderedLeft;
         _dragOriginY = _renderedTop;
+        CaptureDragPeers();
         HideGuides();
+        EditGestureStarted?.Invoke(this, EventArgs.Empty);
         Root.CaptureMouse();
+    }
+
+    /// <summary>Freezes the rendered positions of the multi-selection peers at drag start, so they move rigidly with this element.</summary>
+    private void CaptureDragPeers()
+    {
+        _dragPeers = null;
+        if (DragPeersProvider is null)
+        {
+            return;
+        }
+
+        _dragPeers = new List<(OverlayVisual Visual, double OriginX, double OriginY)>();
+        foreach (var peer in DragPeersProvider())
+        {
+            if (!ReferenceEquals(peer, this))
+            {
+                _dragPeers.Add((peer, Canvas.GetLeft(peer.Root), Canvas.GetTop(peer.Root)));
+            }
+        }
     }
 
     protected void ContinueDrag(MouseEventArgs e)
@@ -276,6 +383,16 @@ public abstract class OverlayVisual
         Config.Y = y;
         ApplyPosition();
         ShowGuides(guideX, guideY);
+
+        if (_dragPeers is not null)
+        {
+            var groupDx = _renderedLeft - _dragOriginX;
+            var groupDy = _renderedTop - _dragOriginY;
+            foreach (var (peer, originX, originY) in _dragPeers)
+            {
+                peer.MoveToRendered(originX + groupDx, originY + groupDy);
+            }
+        }
     }
 
     /// <summary>
@@ -435,8 +552,10 @@ public abstract class OverlayVisual
         }
 
         _dragging = false;
+        _dragPeers = null;
         HideGuides();
         Root.ReleaseMouseCapture();
+        EditGestureEnded?.Invoke(this, EventArgs.Empty);
         _onLayoutChanged();
     }
 
@@ -453,6 +572,18 @@ public abstract class OverlayVisual
             IsHitTestVisible = false,
             Visibility = Visibility.Collapsed,
         };
+        GhostBox = new Rectangle
+        {
+            Stroke = new SolidColorBrush(GhostColor),
+            StrokeThickness = 1,
+            StrokeDashArray = new DoubleCollection { 4, 2 },
+            RadiusX = 3,
+            RadiusY = 3,
+            Margin = new Thickness(-7),
+            IsHitTestVisible = false,
+            Visibility = Visibility.Collapsed,
+        };
+        Root.Children.Add(GhostBox);
         Root.Children.Add(SelectionBox);
         foreach (var corner in new[]
                  {
@@ -519,6 +650,7 @@ public abstract class OverlayVisual
         _resizeStart = e.GetPosition(_canvas);
         _resizeStartHeight = Root.ActualHeight;
         _resizeStartWidth = Root.ActualWidth;
+        EditGestureStarted?.Invoke(this, EventArgs.Empty);
         Root.CaptureMouse();
     }
 
@@ -583,6 +715,7 @@ public abstract class OverlayVisual
         _resizing = false;
         HideGuides();
         Root.ReleaseMouseCapture();
+        EditGestureEnded?.Invoke(this, EventArgs.Empty);
         _onLayoutChanged();
     }
 
@@ -590,10 +723,14 @@ public abstract class OverlayVisual
 
     private readonly List<Border> _resizeHandles = new();
 
+    private List<(OverlayVisual Visual, double OriginX, double OriginY)>? _dragPeers;
+
     private Line? _guideV;
     private Line? _guideH;
 
     private Rectangle SelectionBox { get; set; } = null!;
+
+    private Rectangle GhostBox { get; set; } = null!;
 
     protected static Brush ParseColor(string value)
         => TryParseColor(value, out var color) ? new SolidColorBrush(color) : Brushes.White;

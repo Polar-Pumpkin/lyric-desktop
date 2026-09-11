@@ -1,5 +1,7 @@
 namespace LyricOverlay.Core.Configuration;
 
+using LyricOverlay.Core.Infrastructure;
+
 /// <summary>
 /// Creates new overlay element instances: unique ids per type, type-specific default
 /// sizes and anchor positions, and a small stagger so stacked same-type instances do
@@ -35,6 +37,29 @@ public static class ElementFactory
         element.X = MathUtils.Clamp(element.X + stagger, 0, Math.Max(0, boundsWidth - 1));
         element.Y = MathUtils.Clamp(element.Y + stagger, 0, Math.Max(0, boundsHeight - 1));
         return element;
+    }
+
+    /// <summary>
+    /// Builds a duplicate of an existing element for the editor's duplicate command: a
+    /// deep clone with a fresh id, no custom name, and a one-step stagger so it does not
+    /// sit exactly on the original.
+    /// </summary>
+    public static ElementConfig CreateDuplicate(
+        ElementConfig source,
+        IEnumerable<string> existingIds,
+        double boundsWidth,
+        double boundsHeight)
+    {
+        var clone = ConfigJson.CloneElement(source);
+        if (source.Kind != ElementType.Unknown)
+        {
+            clone.Id = AllocateId(source.Kind, existingIds.ToList());
+        }
+
+        clone.Name = "";
+        clone.X = MathUtils.Clamp(clone.X + StaggerPerInstance, 0, Math.Max(0, boundsWidth - 1));
+        clone.Y = MathUtils.Clamp(clone.Y + StaggerPerInstance, 0, Math.Max(0, boundsHeight - 1));
+        return clone;
     }
 
     /// <summary>

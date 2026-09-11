@@ -17,6 +17,7 @@ namespace LyricOverlay.App;
 public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
 {
     private readonly VolumeMonitor _monitor;
+    private VolumeState? _sampleState;
 
     public VolumeVisual(VolumeConfig config, Canvas canvas, Action onLayoutChanged, VolumeMonitor monitor)
         : base(config, canvas, onLayoutChanged)
@@ -24,22 +25,32 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
         _monitor = monitor;
     }
 
-    public override string DisplayName => $"音量（{Config.Id}）";
+    public override string DisplayName => DisplayNameOf("音量", Config);
 
     /// <summary>Whether a volume value is available; false hides the element (no output device).</summary>
-    public override bool HasContent => _monitor.Current is not null;
+    public override bool HasContent => _sampleState is not null || _monitor.Current is not null;
+
+    /// <summary>
+    /// Edit-mode sample shown when the machine has no default output device, so the
+    /// element stays laid-out and configurable; null returns to live values.
+    /// </summary>
+    public void SetSampleVolume(VolumeState? state) => _sampleState = state;
 
     /// <summary>Frame hook: re-reads the gated volume and refreshes icon rows, percent and ratio.</summary>
     public void UpdateFrame()
     {
-        var state = _monitor.Update();
+        var state = _sampleState ?? _monitor.Update();
         if (state is null)
         {
-            Root.Visibility = Visibility.Collapsed;
+            if (!EditModeActive)
+            {
+                Root.Visibility = Visibility.Collapsed;
+            }
+
             return;
         }
 
-        Root.Visibility = Config.Visible ? Visibility.Visible : Visibility.Collapsed;
+        Root.Visibility = Config.Visible || EditModeActive ? Visibility.Visible : Visibility.Collapsed;
         var display = VolumeStatus.Calculate(state.Value);
         var plan = VolumeLayout.Plan(Config, display);
         var ratio = display.Ratio;
@@ -64,9 +75,17 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
         }
     }
 
-    /// <summary>Volume visibility depends only on the device, not on the player state.</summary>
+    /// <summary>Volume visibility depends only on the device, not on the player state; edit mode keeps it selectable via the shared ghost rules.</summary>
     public override void RefreshVisibility(bool ypmAvailable, bool hasTrack)
-        => Root.Visibility = Config.Visible && HasContent ? Visibility.Visible : Visibility.Collapsed;
+    {
+        if (EditModeActive)
+        {
+            base.RefreshVisibility(ypmAvailable, hasTrack);
+            return;
+        }
+
+        Root.Visibility = Config.Visible && HasContent ? Visibility.Visible : Visibility.Collapsed;
+    }
 
     public override void ApplyConfig()
     {

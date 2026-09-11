@@ -87,7 +87,7 @@ public partial class App : Application
     {
         _wakeCts?.Cancel();
         _window?.DisposePolling();
-        _window?.SaveConfig();
+        _window?.SaveConfigNow();
 
         if (_trayIcon is not null)
         {

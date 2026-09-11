@@ -40,7 +40,7 @@ public sealed class TitleArtistVisual : OverlayVisual<TitleArtistConfig>
 
     public StrokedTextBlock ArtistText { get; }
 
-    public override string DisplayName => $"标题+作者（{Config.Id}）";
+    public override string DisplayName => DisplayNameOf("标题+作者", Config);
 
     /// <summary>The title text width changes per track; keep the alignment anchor fixed instead of the top-left corner.</summary>
     public override bool PositionAnchorsToAlignment => true;

@@ -5,11 +5,13 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.Presentation;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.YesPlayMusic;
@@ -47,16 +49,6 @@ public partial class MainWindow : Window
     private readonly List<ProgressVisual> _progressVisuals = new();
     private readonly List<VolumeVisual> _volumeVisuals = new();
     private readonly VolumeMonitor _volumeMonitor;
-    private readonly List<string> _fontChoices = new()
-    {
-        "Microsoft YaHei UI",
-        "Segoe UI",
-        "Arial",
-        "等线",
-        "楷体",
-        "宋体",
-        "Consolas",
-    };
 
     private IntPtr _hwnd;
     private bool _editMode;
@@ -90,10 +82,13 @@ public partial class MainWindow : Window
         _config = config;
         _configStore = configStore;
         _clock = clock;
+        _undoStack = new EditUndoStack(clock);
         _coverCache = coverCache;
         _autoStartManager = autoStartManager;
         _autoStartValueName = autoStartValueName;
         _volumeMonitor = new VolumeMonitor(volumeProvider, clock);
+        OverlayCanvas.MouseMove += OverlayCanvas_MouseMove;
+        OverlayCanvas.MouseLeftButtonUp += OverlayCanvas_MouseLeftButtonUp;
 
         _orchestrator = new PollOrchestrator(
             client, tracker, lyricsResolver, clock, PlayerApiScales.DurationToSecondsScale);
@@ -144,10 +139,12 @@ public partial class MainWindow : Window
         Width = _currentBounds.Width;
         Height = _currentBounds.Height;
 
-        FontFamilyCombo.ItemsSource = _fontChoices;
-        ChineseFontFamilyCombo.ItemsSource = _fontChoices;
+        PopulateFontCombo(FontFamilyCombo);
+        PopulateFontCombo(ChineseFontFamilyCombo);
         NewElementTypeCombo.ItemsSource = ElementTypeRegistry.All.Select(type => type.DisplayLabel()).ToList();
         NewElementTypeCombo.SelectedIndex = 0;
+        AttachValueBoxSync();
+        WireLayerList();
 
         SeedDefaultElementsIfMissing(_currentBounds);
         BuildElementVisuals();
@@ -156,8 +153,7 @@ public partial class MainWindow : Window
         GlobalTranslationCheck.IsChecked = _config.ShowTranslation;
         GlobalShadowCheck.IsChecked = _config.ShowElementShadow;
         GlobalOutlineCheck.IsChecked = _config.ShowElementOutline;
-        GlobalOutlineColorBox.Text = _config.ElementOutlineColor;
-        UpdateColorSwatch(GlobalOutlineColorSwatch, _config.ElementOutlineColor);
+        GlobalOutlineColorField.Text = _config.ElementOutlineColor;
         GlobalOutlineThicknessSlider.Value = _config.ElementOutlineThickness;
         AutoStartCheck.IsChecked = _config.AutoStart;
         _loadingSettings = false;
@@ -169,7 +165,27 @@ public partial class MainWindow : Window
         Topmost = true;
     }
 
-    public void SaveConfig() => _configStore.Save(_config);
+    private DispatcherTimer? _saveTimer;
+
+    /// <summary>Schedules a debounced config write, so a burst of slider ticks or drag frames hits the disk once.</summary>
+    public void SaveConfig()
+    {
+        if (_saveTimer is null)
+        {
+            _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _saveTimer.Tick += (_, _) => SaveConfigNow();
+        }
+
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    /// <summary>Writes the config to disk immediately and cancels any pending debounced write.</summary>
+    public void SaveConfigNow()
+    {
+        _saveTimer?.Stop();
+        _configStore.Save(_config);
+    }
 
     public void DisposePolling() => _orchestrator.StopPolling();
 
@@ -185,12 +201,30 @@ public partial class MainWindow : Window
         if (enabled)
         {
             RefreshDisplays();
+            _editModeEnteredMs = _clock.MonotonicMs;
         }
 
+        foreach (var visual in _visuals)
+        {
+            visual.SetEditMode(enabled);
+        }
+
+        ApplyEditModeChrome(enabled);
         EditPanel.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        if (!enabled)
+        RevealPanelButton.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        if (enabled)
+        {
+            ApplyLyricsDocuments();
+            ApplyEditModeSamples();
+            if (_selected is not null)
+            {
+                Select(_selected);
+            }
+        }
+        else
         {
             Select(null);
+            RestoreLiveContent();
         }
 
         ApplyWindowExStyles();
@@ -219,7 +253,7 @@ public partial class MainWindow : Window
         CompositionTarget.Rendering -= OnFrameRendering;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _orchestrator.StopPolling();
-        SaveConfig();
+        SaveConfigNow();
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -228,6 +262,12 @@ public partial class MainWindow : Window
         {
             SetEditMode(false);
             e.Handled = true;
+            return;
+        }
+
+        if (_editMode)
+        {
+            OnEditModeKey(e);
         }
     }
 
@@ -276,6 +316,12 @@ public partial class MainWindow : Window
     {
         _visuals.Add(visual);
         visual.SnapTargetProvider = () => _visuals;
+        visual.DragPeersProvider = () => _multiSelection;
+        visual.EditGestureStarted += OnVisualGestureStarted;
+        visual.EditGestureEnded += OnVisualGestureEnded;
+        visual.Root.PreviewMouseLeftButtonDown += Visual_PreviewMouseLeftButtonDown;
+        visual.Root.ContextMenu = BuildElementContextMenu(visual);
+        ApplyZOrder();
         if (visual is TitleArtistVisual titleArtist)
         {
             _titleArtistVisuals.Add(titleArtist);
@@ -360,6 +406,28 @@ public partial class MainWindow : Window
         var poll = _orchestrator.CurrentPoll;
         if (poll?.TrackId is null)
         {
+            if (_editMode)
+            {
+                // No live track: sweep the built-in sample through lyrics, karaoke and
+                // progress elements so they render something positionable in edit mode.
+                var samplePosition = SamplePosition();
+                foreach (var visual in _lyricsVisuals)
+                {
+                    visual.UpdateFrame(samplePosition);
+                }
+
+                foreach (var visual in _karaokeVisuals)
+                {
+                    visual.UpdateFrame(samplePosition);
+                }
+
+                foreach (var visual in _progressVisuals)
+                {
+                    visual.UpdateFrame(samplePosition, SampleContent.DurationSeconds);
+                }
+            }
+
+            UpdateSizeLabel();
             return;
         }
 
@@ -379,6 +447,8 @@ public partial class MainWindow : Window
         {
             visual.UpdateFrame(position, duration);
         }
+
+        UpdateSizeLabel();
     }
 
     private async void StartPolling()
@@ -404,6 +474,13 @@ public partial class MainWindow : Window
         var displayText = hasTrack ? poll!.Title : "";
         var artistText = hasTrack ? string.Join(" / ", poll!.Artists) : "";
         ManualTrackLabel.Text = hasTrack ? $"当前曲目：{poll!.Title}" : "当前曲目：无";
+
+        if (_editMode)
+        {
+            // Edit mode keeps displayed content stable (samples or the pre-edit track);
+            // the next poll after leaving edit mode re-syncs everything.
+            return;
+        }
 
         foreach (var visual in _titleArtistVisuals)
         {
@@ -453,31 +530,60 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OverlayCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void Select(OverlayVisual? visual) => Select(visual, additive: false);
+
+    /// <summary>
+    /// Selects an element (or toggles it in the multi-selection): refreshes the selection
+    /// boxes, the layer list highlight, the panel, and the batch toolbar.
+    /// </summary>
+    private void Select(OverlayVisual? visual, bool additive)
     {
-        if (_editMode && _selected is not null)
+        if (additive && visual is not null)
         {
-            Select(null);
-            e.Handled = true;
+            if (_multiSelection.Contains(visual))
+            {
+                _multiSelection.Remove(visual);
+                if (_selected == visual)
+                {
+                    _selected = _multiSelection.LastOrDefault();
+                }
+            }
+            else
+            {
+                _multiSelection.Add(visual);
+                _selected = visual;
+            }
         }
+        else
+        {
+            _multiSelection.Clear();
+            if (visual is not null)
+            {
+                _multiSelection.Add(visual);
+            }
+
+            _selected = visual;
+        }
+
+        ApplySelectionVisuals();
+        SyncListSelection();
+        SyncSelectedPanel();
+        UpdateAlignToolbar();
     }
 
-    private void Select(OverlayVisual? visual)
+    /// <summary>Syncs the selected-element panel header and property editors to the primary selection.</summary>
+    private void SyncSelectedPanel()
     {
-        _selected = visual;
-        foreach (var candidate in _visuals)
+        if (_selected is null)
         {
-            candidate.SetSelected(_editMode && candidate == visual);
-        }
-
-        SyncListSelection();
-        if (visual is null)
-        {
-            SelectedElementLabel.Text = "未选中元素";
+            SelectedElementLabel.Text = _multiSelection.Count > 1
+                ? $"已选 {_multiSelection.Count} 个元素（面板显示最后点击的元素）"
+                : "未选中元素";
             return;
         }
 
-        SyncPanel(visual);
+        SelectedElementLabel.Text = _selected.DisplayName;
+        SyncPanel(_selected);
     }
 
     private void DisplayCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -508,6 +614,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        PushUndoSnapshot("global-translation");
         _config.ShowTranslation = GlobalTranslationCheck.IsChecked == true;
         foreach (var visual in _lyricsVisuals)
         {
@@ -533,6 +640,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        PushUndoSnapshot("global-shadow");
         _config.ShowElementShadow = GlobalShadowCheck.IsChecked == true;
         foreach (var visual in _visuals)
         {
@@ -554,6 +662,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        PushUndoSnapshot("global-outline");
         _config.ShowElementOutline = GlobalOutlineCheck.IsChecked == true;
         foreach (var visual in _visuals)
         {
@@ -564,33 +673,22 @@ public partial class MainWindow : Window
         SaveConfig();
     }
 
-    private void GlobalOutlineColorBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            CommitGlobalOutlineColor();
-            e.Handled = true;
-        }
-    }
-
-    private void GlobalOutlineColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitGlobalOutlineColor();
-
-    private void CommitGlobalOutlineColor()
+    private void OnGlobalOutlineColorCommitted(object? sender, EventArgs e)
     {
         if (_loadingSettings)
         {
             return;
         }
 
-        var value = GlobalOutlineColorBox.Text?.Trim();
+        var value = GlobalOutlineColorField.Text?.Trim();
         if (!OverlayVisual.TryParseColor(value, out _))
         {
-            GlobalOutlineColorBox.Text = _config.ElementOutlineColor;
+            GlobalOutlineColorField.Text = _config.ElementOutlineColor;
             return;
         }
 
+        PushUndoSnapshot("global-outline-color");
         _config.ElementOutlineColor = value!;
-        UpdateColorSwatch(GlobalOutlineColorSwatch, value!);
         foreach (var visual in _visuals)
         {
             ApplyGlobalOutline(visual);
@@ -607,6 +705,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        PushUndoSnapshot("global-outline-thickness");
         _config.ElementOutlineThickness = GlobalOutlineThicknessSlider.Value;
         GlobalOutlineThicknessValueText.Text = $"{GlobalOutlineThicknessSlider.Value:0.0}";
         foreach (var visual in _visuals)
@@ -798,6 +897,16 @@ public partial class MainWindow : Window
     private void SetLyricsDocument(LyricsDocument? document)
     {
         _currentLyricsDocument = document;
+        ApplyLyricsDocuments();
+    }
+
+    /// <summary>
+    /// Pushes the current document (or, in edit mode without one, the built-in sample
+    /// lyrics) into every lyrics element and refreshes visibility rules.
+    /// </summary>
+    private void ApplyLyricsDocuments()
+    {
+        var document = _currentLyricsDocument ?? (_editMode ? SampleLyrics() : null);
         foreach (var visual in _lyricsVisuals)
         {
             visual.SetDocument(document);
@@ -810,6 +919,11 @@ public partial class MainWindow : Window
 
         RefreshElementVisibility();
     }
+
+    private LyricsDocument? _sampleLyrics;
+
+    /// <summary>Lazy-built sample document shared by all lyrics elements during edit mode.</summary>
+    private LyricsDocument SampleLyrics() => _sampleLyrics ??= SampleContent.Lyrics();
 
     private void ApplyManualLyrics_Click(object sender, RoutedEventArgs e)
     {

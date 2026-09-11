@@ -20,7 +20,7 @@ public sealed class ProgressVisual : RatioDisplayVisualBase<ProgressConfig>
     {
     }
 
-    public override string DisplayName => $"进度（{Config.Id}）";
+    public override string DisplayName => DisplayNameOf("进度", Config);
 
     public override bool HasContent => true;
 

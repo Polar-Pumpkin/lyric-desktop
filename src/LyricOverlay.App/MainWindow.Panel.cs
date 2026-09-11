@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using LyricOverlay.Core.Configuration;
@@ -61,6 +62,26 @@ public partial class MainWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
         check.Click += ElementVisibility_Click;
+        var (glyph, color) = BadgeFor(visual.Config.Kind);
+        var badge = new Border
+        {
+            Width = 20,
+            Height = 20,
+            CornerRadius = new CornerRadius(3),
+            Margin = new Thickness(6, 0, 0, 0),
+            Background = new SolidColorBrush(Color.FromArgb(0x55, color.R, color.G, color.B)),
+            BorderBrush = new SolidColorBrush(color),
+            BorderThickness = new Thickness(1),
+            ToolTip = visual.Config.Kind.DisplayLabel(),
+            Child = new TextBlock
+            {
+                Text = glyph.ToString(),
+                FontSize = 11,
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            },
+        };
         var label = new TextBlock
         {
             Text = visual.DisplayName,
@@ -69,10 +90,207 @@ public partial class MainWindow
             Foreground = new SolidColorBrush(Color.FromRgb(0xDD, 0xDD, 0xDD)),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
+        label.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount == 2)
+            {
+                BeginListRename(visual);
+                e.Handled = true;
+            }
+        };
         var stack = new StackPanel { Orientation = Orientation.Horizontal };
         stack.Children.Add(check);
+        stack.Children.Add(badge);
         stack.Children.Add(label);
         return new ListBoxItem { Content = stack, Tag = visual };
+    }
+
+    /// <summary>Type badge glyph and accent color shown in the layer list.</summary>
+    private static (char Glyph, Color Color) BadgeFor(ElementType type) => type switch
+    {
+        ElementType.Cover => ('封', Color.FromRgb(0x5B, 0x8D, 0xEF)),
+        ElementType.TitleArtist => ('标', Color.FromRgb(0x9C, 0x6A, 0xDE)),
+        ElementType.Progress => ('进', Color.FromRgb(0x4C, 0xAF, 0x7D)),
+        ElementType.VerticalLyrics => ('词', Color.FromRgb(0xE0, 0xA6, 0x3F)),
+        ElementType.KaraokeLine => ('卡', Color.FromRgb(0xE0, 0x6C, 0x9F)),
+        ElementType.Volume => ('音', Color.FromRgb(0x6A, 0xC0, 0xC0)),
+        _ => ('？', Colors.Gray),
+    };
+
+    /// <summary>Swaps the list row's label for an edit box; Enter commits (undoable), Esc cancels.</summary>
+    private void BeginListRename(OverlayVisual visual)
+    {
+        var index = _visuals.IndexOf(visual);
+        if (index < 0
+            || ElementListBox.ItemContainerGenerator.ContainerFromIndex(index) is not ListBoxItem item
+            || item.Content is not StackPanel row
+            || row.Children.Count == 0
+            || row.Children[^1] is not TextBlock)
+        {
+            return;
+        }
+
+        var box = new TextBox
+        {
+            Text = visual.Config.Name,
+            FontSize = 12,
+            Margin = new Thickness(6, 0, 0, 0),
+            MinWidth = 130,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        var finished = false;
+        void Commit()
+        {
+            if (finished)
+            {
+                return;
+            }
+
+            finished = true;
+            var name = box.Text.Trim();
+            if (name != visual.Config.Name)
+            {
+                PushUndoSnapshot("rename");
+                visual.Config.Name = name;
+                SaveConfig();
+            }
+
+            RebuildElementList();
+            SyncSelectedPanel();
+        }
+
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                Commit();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                finished = true;
+                RebuildElementList();
+                e.Handled = true;
+            }
+        };
+        box.LostFocus += (_, _) => Commit();
+        row.Children[^1] = box;
+        box.Focus();
+        box.SelectAll();
+    }
+
+    // ------------------------------------------------------------------
+    // Layer list drag reorder
+    // ------------------------------------------------------------------
+
+    private OverlayVisual? _listDragVisual;
+    private Point _listDragStart;
+    private bool _listDragging;
+
+    /// <summary>Attaches the drag-to-reorder gesture on the layer list.</summary>
+    private void WireLayerList()
+    {
+        ElementListBox.PreviewMouseLeftButtonDown += ElementListBox_PreviewMouseLeftButtonDown;
+        ElementListBox.PreviewMouseMove += ElementListBox_PreviewMouseMove;
+        ElementListBox.PreviewMouseLeftButtonUp += ElementListBox_PreviewMouseLeftButtonUp;
+    }
+
+    private void ElementListBox_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _listDragVisual = ListVisualUnderMouse(e);
+        _listDragStart = e.GetPosition(ElementListBox);
+        _listDragging = false;
+    }
+
+    private void ElementListBox_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_listDragVisual is null || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(ElementListBox);
+        if (!_listDragging)
+        {
+            if (Math.Abs(position.X - _listDragStart.X) < 4 && Math.Abs(position.Y - _listDragStart.Y) < 4)
+            {
+                return;
+            }
+
+            _listDragging = true;
+            ElementListBox.CaptureMouse();
+        }
+
+        ElementListBox.Cursor = Cursors.SizeNS;
+    }
+
+    private void ElementListBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        var wasDragging = _listDragging;
+        var visual = _listDragVisual;
+        _listDragVisual = null;
+        if (_listDragging)
+        {
+            _listDragging = false;
+            ElementListBox.ReleaseMouseCapture();
+            ElementListBox.Cursor = null;
+        }
+
+        if (!wasDragging || visual is null)
+        {
+            return;
+        }
+
+        var target = ListIndexUnderMouse(e);
+        if (target >= 0)
+        {
+            MoveLayerTo(visual, target);
+            RebuildElementList();
+            SyncListSelection();
+        }
+    }
+
+    private OverlayVisual? ListVisualUnderMouse(MouseEventArgs e)
+    {
+        var position = e.GetPosition(ElementListBox);
+        for (var i = 0; i < ElementListBox.Items.Count; i++)
+        {
+            if (ElementListBox.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem container)
+            {
+                continue;
+            }
+
+            var origin = container.TranslatePoint(new Point(0, 0), ElementListBox);
+            if (new Rect(origin, container.RenderSize).Contains(position)
+                && ElementListBox.Items[i] is ListBoxItem { Tag: OverlayVisual visual })
+            {
+                return visual;
+            }
+        }
+
+        return null;
+    }
+
+    private int ListIndexUnderMouse(MouseEventArgs e)
+    {
+        var position = e.GetPosition(ElementListBox);
+        var last = -1;
+        for (var i = 0; i < ElementListBox.Items.Count; i++)
+        {
+            if (ElementListBox.ItemContainerGenerator.ContainerFromIndex(i) is not ListBoxItem container)
+            {
+                continue;
+            }
+
+            var origin = container.TranslatePoint(new Point(0, 0), ElementListBox);
+            last = i;
+            if (position.Y < origin.Y + container.ActualHeight / 2)
+            {
+                return i;
+            }
+        }
+
+        return last;
     }
 
     private void ElementVisibility_Click(object sender, RoutedEventArgs e)
@@ -83,6 +301,7 @@ public partial class MainWindow
             return;
         }
 
+        PushUndoSnapshot("visible");
         visual.Config.Visible = check.IsChecked == true;
         if (_selected == visual && !_loadingPanel)
         {
@@ -127,6 +346,7 @@ public partial class MainWindow
             return;
         }
 
+        PushUndoSnapshot();
         _config.Elements.Add(element);
         var visual = CreateVisual(element);
         if (visual is null)
@@ -143,28 +363,7 @@ public partial class MainWindow
         SaveConfig();
     }
 
-    private void DeleteElement_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selected is not null)
-        {
-            DeleteElement(_selected);
-        }
-    }
-
-    private void DeleteElement(OverlayVisual visual)
-    {
-        if (!_visuals.Remove(visual))
-        {
-            return;
-        }
-
-        UnregisterVisual(visual);
-        _config.Elements.Remove(visual.Config);
-        Select(null);
-        RebuildElementList();
-        RefreshElementVisibility();
-        SaveConfig();
-    }
+    private void DeleteElement_Click(object sender, RoutedEventArgs e) => DeleteSelection();
 
     /// <summary>
     /// Feeds a freshly added visual the current track state (title, cover, lyrics document)
@@ -221,8 +420,7 @@ public partial class MainWindow
             ChineseFontFamilyCombo.Text = text.ChineseFontFamily;
             FontWeightCombo.SelectedIndex = Math.Max(0, Array.IndexOf(FontWeightValues, text.FontWeight));
             ItalicCheck.IsChecked = text.FontStyle == "Italic";
-            FontColorBox.Text = text.FontColor;
-            UpdateColorSwatch(FontColorSwatch, text.FontColor);
+            FontColorField.Text = text.FontColor;
         }
 
         if (config is AlignedTextElementConfig aligned)
@@ -243,10 +441,8 @@ public partial class MainWindow
         {
             KaraokeTransitionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeTransitionValues, karaoke.KaraokeTransition));
             KaraokeSweepDirectionCombo.SelectedIndex = Math.Max(0, Array.IndexOf(KaraokeSweepDirectionValues, karaoke.KaraokeSweepDirection));
-            KaraokeColorBox.Text = karaoke.KaraokeColor;
-            UpdateColorSwatch(KaraokeColorSwatch, karaoke.KaraokeColor);
-            KaraokeRemainingColorBox.Text = karaoke.KaraokeRemainingColor;
-            UpdateColorSwatch(KaraokeRemainingColorSwatch, karaoke.KaraokeRemainingColor);
+            KaraokeColorField.Text = karaoke.KaraokeColor;
+            KaraokeRemainingColorField.Text = karaoke.KaraokeRemainingColor;
             KaraokeMaxWidthSlider.Value = karaoke.MaxWidth;
         }
         else if (config is TitleArtistConfig title)
@@ -293,12 +489,15 @@ public partial class MainWindow
             VolumeTextSpacingValueText.Text = $"{volume.TextSpacing:0}";
         }
 
+        SyncCoordinateBox();
         _loadingPanel = false;
     }
 
-    /// <summary>Runs an edit-panel commit: applies the mutation to the selected element, re-applies
-    /// the element, and persists. Returns false when nothing is selected or the panel is loading.</summary>
-    private bool CommitSelectedConfig(Action<OverlayVisual> apply)
+    /// <summary>Runs an edit-panel commit: snapshots undo state, applies the mutation to the
+    /// selected element, re-applies the element, and persists. The optional coalesce key
+    /// merges consecutive gestures on the same control (slider drags) into one undo step.
+    /// Returns false when nothing is selected or the panel is loading.</summary>
+    private bool CommitSelectedConfig(Action<OverlayVisual> apply, string? coalesceKey = null)
     {
         var selected = _selected;
         if (_loadingPanel || selected is null)
@@ -306,6 +505,7 @@ public partial class MainWindow
             return false;
         }
 
+        PushUndoSnapshot(coalesceKey is null ? null : $"{coalesceKey}:{selected.Config.Id}");
         apply(selected);
         selected.ApplyConfig();
         SaveConfig();
@@ -313,7 +513,8 @@ public partial class MainWindow
     }
 
     /// <summary>Typed variant: the mutation only runs when the selected element's config is a <typeparamref name="TConfig"/>.</summary>
-    private bool CommitSelectedConfig<TConfig>(Action<TConfig> apply) where TConfig : ElementConfig
+    private bool CommitSelectedConfig<TConfig>(Action<TConfig> apply, string? coalesceKey = null)
+        where TConfig : ElementConfig
     {
         var selected = _selected;
         if (_loadingPanel || selected is null || selected.Config is not TConfig typed)
@@ -321,6 +522,7 @@ public partial class MainWindow
             return false;
         }
 
+        PushUndoSnapshot(coalesceKey is null ? null : $"{coalesceKey}:{selected.Config.Id}");
         apply(typed);
         selected.ApplyConfig();
         SaveConfig();
@@ -348,14 +550,14 @@ public partial class MainWindow
         {
             selected.Config.Opacity = OpacitySlider.Value;
             OpacityValueText.Text = $"{OpacitySlider.Value:0.00}";
-        });
+        }, "opacity");
 
     private void FontSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<TextElementConfig>(config =>
         {
             config.FontSize = FontSizeSlider.Value;
             FontSizeValueText.Text = $"{FontSizeSlider.Value:0}";
-        });
+        }, "font-size");
 
     private void FontFamilyCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => CommitFontFamily();
 
@@ -427,102 +629,15 @@ public partial class MainWindow
         CommitSelectedConfig(selected => selected.ApplyPresetPosition(preset));
     }
 
-    private void FontColorBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            CommitColor();
-            e.Handled = true;
-        }
-    }
+    private void OnFontColorCommitted(object? sender, EventArgs e)
+        => CommitSelectedConfig<TextElementConfig>(config => config.FontColor = FontColorField.Text, "font-color");
 
-    private void FontColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitColor();
+    private void OnKaraokeColorCommitted(object? sender, EventArgs e)
+        => CommitSelectedConfig<KaraokeLineConfig>(config => config.KaraokeColor = KaraokeColorField.Text, "karaoke-color");
 
-    private void CommitColor()
-    {
-        var value = FontColorBox.Text?.Trim();
-        if (!OverlayVisual.TryParseColor(value, out _))
-        {
-            if (_selected?.Config is TextElementConfig text)
-            {
-                FontColorBox.Text = text.FontColor;
-            }
-
-            return;
-        }
-
-        var color = value!;
-        CommitSelectedConfig<TextElementConfig>(config =>
-        {
-            config.FontColor = color;
-            UpdateColorSwatch(FontColorSwatch, color);
-        });
-    }
-
-    private void UpdateColorSwatch(Border swatch, string color)
-    {
-        if (OverlayVisual.TryParseColor(color, out var parsed))
-        {
-            swatch.Background = new SolidColorBrush(parsed);
-        }
-    }
-
-    private void KaraokeColorBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            CommitKaraokeColor();
-            e.Handled = true;
-        }
-    }
-
-    private void KaraokeColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitKaraokeColor();
-
-    private void CommitKaraokeColor()
-        => CommitColorBox<KaraokeLineConfig>(KaraokeColorBox, KaraokeColorSwatch,
-            config => config.KaraokeColor, (config, color) => config.KaraokeColor = color);
-
-    private void KaraokeRemainingColorBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            CommitKaraokeRemainingColor();
-            e.Handled = true;
-        }
-    }
-
-    private void KaraokeRemainingColorBox_LostFocus(object sender, RoutedEventArgs e) => CommitKaraokeRemainingColor();
-
-    private void CommitKaraokeRemainingColor()
-        => CommitColorBox<KaraokeLineConfig>(KaraokeRemainingColorBox, KaraokeRemainingColorSwatch,
-            config => config.KaraokeRemainingColor, (config, color) => config.KaraokeRemainingColor = color);
-
-    /// <summary>
-    /// Shared color-box commit: parses the box text, reverts to the current value when
-    /// invalid, otherwise commits the color to the element config and updates its swatch.
-    /// </summary>
-    private void CommitColorBox<TConfig>(
-        TextBox box, Border swatch,
-        Func<TConfig, string> get, Action<TConfig, string> set) where TConfig : ElementConfig
-    {
-        var value = box.Text?.Trim();
-        if (!OverlayVisual.TryParseColor(value, out _))
-        {
-            if (_selected?.Config is TConfig config)
-            {
-                box.Text = get(config);
-            }
-
-            return;
-        }
-
-        var color = value!;
-        CommitSelectedConfig<TConfig>(config =>
-        {
-            set(config, color);
-            UpdateColorSwatch(swatch, color);
-        });
-    }
+    private void OnKaraokeRemainingColorCommitted(object? sender, EventArgs e)
+        => CommitSelectedConfig<KaraokeLineConfig>(
+            config => config.KaraokeRemainingColor = KaraokeRemainingColorField.Text, "karaoke-remaining-color");
 
     private void KaraokeMaxWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitMaxWidthValue(KaraokeMaxWidthSlider, KaraokeMaxWidthValueText);
@@ -553,33 +668,33 @@ public partial class MainWindow
         => CommitMaxWidthValue(MaxWidthSlider, MaxWidthValueText);
 
     /// <summary>Shared max-width commit for the vertical lyrics and karaoke sliders.</summary>
-    private void CommitMaxWidthValue(Slider slider, TextBlock valueText)
+    private void CommitMaxWidthValue(Slider slider, TextBox valueText)
         => CommitSelectedConfig<LyricsElementConfig>(config =>
         {
             config.MaxWidth = slider.Value;
             valueText.Text = $"{slider.Value:0}";
-        });
+        }, "max-width");
 
     private void LineSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<VerticalLyricsConfig>(config =>
         {
             config.LineSpacing = LineSpacingSlider.Value;
             LineSpacingValueText.Text = $"{LineSpacingSlider.Value:0}";
-        });
+        }, "line-spacing");
 
     private void LyricsHeightSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<VerticalLyricsConfig>(config =>
         {
             config.Height = LyricsHeightSlider.Value;
             LyricsHeightValueText.Text = $"{LyricsHeightSlider.Value:0}";
-        });
+        }, "lyrics-height");
 
     private void TitleWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<TitleArtistConfig>(config =>
         {
             config.Width = TitleWidthSlider.Value;
             TitleWidthValueText.Text = $"{TitleWidthSlider.Value:0}";
-        });
+        }, "title-width");
 
     private void TitleLayoutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -615,35 +730,35 @@ public partial class MainWindow
         {
             config.CurrentLineScale = CurrentLineScaleSlider.Value;
             CurrentLineScaleValueText.Text = $"{CurrentLineScaleSlider.Value:0.00}";
-        });
+        }, "line-scale");
 
     private void WidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<CoverConfig>(config =>
         {
             config.Width = WidthSlider.Value;
             WidthValueText.Text = $"{WidthSlider.Value:0}";
-        });
+        }, "cover-width");
 
     private void HeightSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<CoverConfig>(config =>
         {
             config.Height = HeightSlider.Value;
             HeightValueText.Text = $"{HeightSlider.Value:0}";
-        });
+        }, "cover-height");
 
     private void BarWidthSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<ProgressConfig>(config =>
         {
             config.BarWidth = BarWidthSlider.Value;
             BarWidthValueText.Text = $"{BarWidthSlider.Value:0}";
-        });
+        }, "bar-width");
 
     private void TextSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<ProgressConfig>(config =>
         {
             config.TextSpacing = TextSpacingSlider.Value;
             TextSpacingValueText.Text = $"{TextSpacingSlider.Value:0}";
-        });
+        }, "text-spacing");
 
     private void ProgressStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -707,14 +822,14 @@ public partial class MainWindow
         {
             config.RingDiameter = RingDiameterSlider.Value;
             RingDiameterValueText.Text = $"{RingDiameterSlider.Value:0}";
-        });
+        }, "ring-diameter");
 
     private void RingThicknessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<ProgressConfig>(config =>
         {
             config.RingThickness = RingThicknessSlider.Value;
             RingThicknessValueText.Text = $"{RingThicknessSlider.Value:0}";
-        });
+        }, "ring-thickness");
 
     private void VolumeStyleCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -755,28 +870,28 @@ public partial class MainWindow
         {
             config.BarWidth = VolumeBarWidthSlider.Value;
             VolumeBarWidthValueText.Text = $"{VolumeBarWidthSlider.Value:0}";
-        });
+        }, "bar-width");
 
     private void VolumeTextSpacingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<VolumeConfig>(config =>
         {
             config.TextSpacing = VolumeTextSpacingSlider.Value;
             VolumeTextSpacingValueText.Text = $"{VolumeTextSpacingSlider.Value:0}";
-        });
+        }, "text-spacing");
 
     private void VolumeRingDiameterSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<VolumeConfig>(config =>
         {
             config.RingDiameter = VolumeRingDiameterSlider.Value;
             VolumeRingDiameterValueText.Text = $"{VolumeRingDiameterSlider.Value:0}";
-        });
+        }, "ring-diameter");
 
     private void VolumeRingThicknessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<VolumeConfig>(config =>
         {
             config.RingThickness = VolumeRingThicknessSlider.Value;
             VolumeRingThicknessValueText.Text = $"{VolumeRingThicknessSlider.Value:0}";
-        });
+        }, "ring-thickness");
 
     private void VolumeIconCheck_Checked(object sender, RoutedEventArgs e)
         => CommitVolumePieceVisibility(VolumeIconCheck, (config, visible) => config.ShowIcon = visible);
@@ -879,4 +994,177 @@ public partial class MainWindow
         { PieceAnchor.Top, PieceAnchor.Bottom, PieceAnchor.Left, PieceAnchor.Right, PieceAnchor.Center };
 
     private static readonly string[] AnchorLabels = { "上方", "下方", "左侧", "右侧", "中心" };
+
+    // ------------------------------------------------------------------
+    // Tabs, docking, collapsible sections
+    // ------------------------------------------------------------------
+
+    private void TabButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton { Tag: string tab })
+        {
+            ShowTab(tab);
+        }
+    }
+
+    /// <summary>Switches the active tab; the toggle buttons behave as one exclusive group.</summary>
+    private void ShowTab(string tab)
+    {
+        ElementsTabButton.IsChecked = tab == "elements";
+        GlobalTabButton.IsChecked = tab == "global";
+        LyricsTabButton.IsChecked = tab == "lyrics";
+        ElementsTab.Visibility = tab == "elements" ? Visibility.Visible : Visibility.Collapsed;
+        GlobalTab.Visibility = tab == "global" ? Visibility.Visible : Visibility.Collapsed;
+        LyricsTab.Visibility = tab == "lyrics" ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void HidePanelButton_Click(object sender, RoutedEventArgs e)
+    {
+        EditPanel.Visibility = Visibility.Collapsed;
+        RevealPanelButton.Visibility = _editMode ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void RevealPanelButton_Click(object sender, RoutedEventArgs e)
+    {
+        EditPanel.Visibility = Visibility.Visible;
+        RevealPanelButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void DockPanelButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dockLeft = EditPanel.HorizontalAlignment != HorizontalAlignment.Left;
+        EditPanel.HorizontalAlignment = dockLeft ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        EditPanel.Margin = dockLeft ? new Thickness(10, 10, 0, 10) : new Thickness(0, 10, 10, 10);
+        DockPanelButton.Content = dockLeft ? "⇥" : "⇄";
+    }
+
+    /// <summary>Toggles a collapsible section via its "▾/▸ 标题" header.</summary>
+    private void SectionHeader_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is TextBlock { Tag: string name } header && FindName(name) is UIElement panel)
+        {
+            var collapsing = panel.Visibility == Visibility.Visible;
+            panel.Visibility = collapsing ? Visibility.Collapsed : Visibility.Visible;
+            header.Text = (collapsing ? "▸ " : "▾ ") + header.Text[2..];
+            e.Handled = true;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Coordinate input
+    // ------------------------------------------------------------------
+
+    private void XCoordBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitCoordinates();
+            e.Handled = true;
+        }
+    }
+
+    private void XCoordBox_LostFocus(object sender, RoutedEventArgs e) => CommitCoordinates();
+
+    private void YCoordBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            CommitCoordinates();
+            e.Handled = true;
+        }
+    }
+
+    private void YCoordBox_LostFocus(object sender, RoutedEventArgs e) => CommitCoordinates();
+
+    private void CommitCoordinates()
+    {
+        var selected = _selected;
+        if (_loadingPanel || selected is null)
+        {
+            return;
+        }
+
+        if (!double.TryParse(XCoordBox.Text, out var x) || !double.TryParse(YCoordBox.Text, out var y))
+        {
+            SyncCoordinateBox();
+            return;
+        }
+
+        PushUndoSnapshot("coords");
+        selected.MoveToRendered(x, y);
+        SaveConfig();
+    }
+
+    /// <summary>Reflects the selected element's rendered top-left into the coordinate boxes.</summary>
+    private void SyncCoordinateBox()
+    {
+        if (_selected is null)
+        {
+            XCoordBox.Text = "";
+            YCoordBox.Text = "";
+            return;
+        }
+
+        var bounds = _selected.RenderedBounds;
+        XCoordBox.Text = $"{bounds.Left:0}";
+        YCoordBox.Text = $"{bounds.Top:0}";
+    }
+
+    // ------------------------------------------------------------------
+    // Numeric value boxes (slider companions)
+    // ------------------------------------------------------------------
+
+    /// <summary>Wires every slider's value box so values are typeable; focus loss reverts to the slider value.</summary>
+    private void AttachValueBoxSync()
+    {
+        AttachValueBox(OpacityValueText, OpacitySlider, "0.00");
+        AttachValueBox(FontSizeValueText, FontSizeSlider, "0");
+        AttachValueBox(WidthValueText, WidthSlider, "0");
+        AttachValueBox(HeightValueText, HeightSlider, "0");
+        AttachValueBox(BarWidthValueText, BarWidthSlider, "0");
+        AttachValueBox(RingDiameterValueText, RingDiameterSlider, "0");
+        AttachValueBox(RingThicknessValueText, RingThicknessSlider, "0");
+        AttachValueBox(TextSpacingValueText, TextSpacingSlider, "0");
+        AttachValueBox(VolumeBarWidthValueText, VolumeBarWidthSlider, "0");
+        AttachValueBox(VolumeRingDiameterValueText, VolumeRingDiameterSlider, "0");
+        AttachValueBox(VolumeRingThicknessValueText, VolumeRingThicknessSlider, "0");
+        AttachValueBox(VolumeTextSpacingValueText, VolumeTextSpacingSlider, "0");
+        AttachValueBox(LyricsHeightValueText, LyricsHeightSlider, "0");
+        AttachValueBox(LineSpacingValueText, LineSpacingSlider, "0");
+        AttachValueBox(MaxWidthValueText, MaxWidthSlider, "0");
+        AttachValueBox(CurrentLineScaleValueText, CurrentLineScaleSlider, "0.00");
+        AttachValueBox(KaraokeMaxWidthValueText, KaraokeMaxWidthSlider, "0");
+        AttachValueBox(TitleWidthValueText, TitleWidthSlider, "0");
+        AttachValueBox(GlobalOutlineThicknessValueText, GlobalOutlineThicknessSlider, "0.0");
+    }
+
+    private static void AttachValueBox(TextBox box, Slider slider, string format)
+    {
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Enter)
+            {
+                return;
+            }
+
+            if (double.TryParse(box.Text, out var value))
+            {
+                slider.Value = Math.Clamp(value, slider.Minimum, slider.Maximum);
+            }
+
+            e.Handled = true;
+        };
+        box.LostFocus += (_, _) => box.Text = slider.Value.ToString(format);
+    }
+
+    /// <summary>Fills a font combo with every installed family, each item previewed in its own face; typing custom names still works.</summary>
+    private static void PopulateFontCombo(ComboBox combo)
+    {
+        foreach (var family in System.Windows.Media.Fonts.SystemFontFamilies
+                     .Select(f => f.Source)
+                     .OrderBy(name => name, StringComparer.CurrentCulture))
+        {
+            combo.Items.Add(new ComboBoxItem { Content = family, FontFamily = new FontFamily(family) });
+        }
+    }
 }

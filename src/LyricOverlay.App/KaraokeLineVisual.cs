@@ -72,7 +72,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
         AttachContent(_stack);
     }
 
-    public override string DisplayName => $"卡拉 OK（{Config.Id}）";
+    public override string DisplayName => DisplayNameOf("卡拉 OK", Config);
 
     /// <summary>The line text width changes per lyric line; keep the alignment anchor fixed instead of the top-left corner.</summary>
     public override bool PositionAnchorsToAlignment => true;

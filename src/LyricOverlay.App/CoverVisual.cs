@@ -56,7 +56,7 @@ public sealed class CoverVisual : OverlayVisual<CoverConfig>
         AttachContent(_frame);
     }
 
-    public override string DisplayName => $"封面（{Config.Id}）";
+    public override string DisplayName => DisplayNameOf("封面", Config);
 
     public override bool HasContent => true;
 

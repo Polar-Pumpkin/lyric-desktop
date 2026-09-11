@@ -76,7 +76,7 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
     /// <summary>Visible height of the lyrics viewport, in DIPs (configurable via Config.Height).</summary>
     private double ViewportHeight => Config.Height > 0 ? Config.Height : VerticalLyricsConfig.DefaultViewportHeight;
 
-    public override string DisplayName => $"多行歌词（{Config.Id}）";
+    public override string DisplayName => DisplayNameOf("多行歌词", Config);
 
     protected override void OnDocumentChanged()
     {
