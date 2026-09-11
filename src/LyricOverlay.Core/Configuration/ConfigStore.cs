@@ -35,7 +35,11 @@ public sealed class ConfigStore
         }
     }
 
-    private static void Normalize(AppConfig config)
+    /// <summary>
+    /// Fills in defaults for fields a file (or an imported layout) may omit; also fixes up
+    /// legacy progress configs. Public so the layout import path normalizes identically.
+    /// </summary>
+    public static void Normalize(AppConfig config)
     {
         config.Elements ??= new List<ElementConfig>();
         foreach (var element in config.Elements)

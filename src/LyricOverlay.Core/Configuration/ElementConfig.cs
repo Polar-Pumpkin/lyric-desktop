@@ -12,6 +12,10 @@ namespace LyricOverlay.Core.Configuration;
 public class ElementConfig
 {
     public string Id { get; set; } = "";
+
+    /// <summary>Optional user-facing instance name shown in the editor; empty falls back to the generated type label.</summary>
+    public string Name { get; set; } = "";
+
     public bool Visible { get; set; } = true;
     public double X { get; set; }
     public double Y { get; set; }
