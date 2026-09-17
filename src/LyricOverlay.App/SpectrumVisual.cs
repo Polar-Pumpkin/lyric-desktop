@@ -28,7 +28,7 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
     private readonly Canvas _barsHost = new();
     private readonly List<Rectangle> _bars = new();
     private readonly List<SolidColorBrush> _brushes = new();
-    private readonly float[] _bandBuffer = new float[SpectrumConfig.MaxBarCount];
+    private readonly float[] _bandBuffer = new float[(int)SpectrumConfig.MaxBarCount];
 
     private (double Width, double Height, int BarCount, double Gap, SpectrumGrowth Growth, bool Mirror, string BaseColor, string GradientColor, bool UseGradient) _layout;
     private bool _layoutBuilt;
@@ -71,7 +71,7 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
 
         ReadOnlySpan<float> bands;
         bool active;
-        var bandCount = Math.Max(1, Config.BarCount);
+        var bandCount = Math.Clamp(Config.BarCount, 1, (int)SpectrumConfig.MaxBarCount);
         if (_sampleMode)
         {
             bands = SpectrumSampleContent.Bands(renderingTime.TotalSeconds % 60.0, bandCount);
@@ -93,7 +93,7 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
                 frame,
                 bandCount,
                 SpectrumBandMapper.SensitivityToDbShift(Math.Clamp(Config.Sensitivity, SpectrumConfig.MinSensitivity, SpectrumConfig.MaxSensitivity)),
-                _bandBuffer);
+                _bandBuffer.AsSpan(0, bandCount));
             bands = _bandBuffer.AsSpan(0, bandCount);
             active = _monitor.IsActive;
         }

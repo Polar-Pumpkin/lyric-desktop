@@ -274,9 +274,9 @@ public sealed class SpectrumConfig : ElementConfig
     public const string DefaultBaseColor = "#FFFFFFFF";
     public const string DefaultGradientColor = "#FF7FD4FF";
 
-    /// <summary>Bar counts the editor slider offers, and the bounds Normalize clamps to.</summary>
-    public const int MinBarCount = 8;
-    public const int MaxBarCount = 160;
+    /// <summary>Bar counts the editor slider offers, and the bounds Normalize clamps to. Doubles so XAML sliders can bind them via x:Static.</summary>
+    public const double MinBarCount = 8;
+    public const double MaxBarCount = 160;
 
     /// <summary>Sensitivity gain bounds (linear factor); 1 is unity.</summary>
     public const double MinSensitivity = 0.25;

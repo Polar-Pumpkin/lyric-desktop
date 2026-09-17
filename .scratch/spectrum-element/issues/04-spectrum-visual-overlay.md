@@ -42,3 +42,5 @@ App 层频谱可视化与 MainWindow 接线：
 - 消费端说明：多实例每帧各自调 `monitor.Update()`——该调用无门控副作用（只读最新帧+静默计时），重复调用幂等。
 
 - code-review 修复轮：① 静默时序修正——最小高度仅在活跃态生效（静默即撤除底座），条形随 smoother 自然衰减到 0 之后才开始 200ms 淡出，淡出完成后才隐藏条形池（原实现条形停在底座上被硬切、淡出永不渲染）；② 布局签名从每帧字符串改为元组比较（消除每帧分配）；③ 频带映射写入复用缓冲 + smoother 按 bandCount 切片（渲染路径零分配）；④ 需求门控不再只依赖帧钩子——挂上 IsVisibleChanged 并在 SetEditMode 即时触发，防止 WPF 停渲染隐藏窗口时采集停不下来（用户故事 16）。
+
+- 真机冒烟再抓一 bug：评审轮引入的 Span 重载带 `ThrowIfNotEqual(destination.Length, bandCount)` 严格校验，而 SpectrumVisual 传的是整块 MaxBarCount（160）缓冲——首个渲染帧即 ArgumentOutOfRange 崩溃、整个进程退出（默认 48 条）。修复：调用方按 bandCount 切片（`_bandBuffer.AsSpan(0, bandCount)`）并把 bandCount 钳制到 [1, MaxBarCount]。教训：WPF 渲染薄壳无单测覆盖，逐帧异常会杀死 Dispatcher——这类修复必须跑真应用验证。

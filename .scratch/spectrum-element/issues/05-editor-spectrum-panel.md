@@ -33,3 +33,6 @@ Status: `ready-for-agent`
 - 已实现：频谱面板节（方向/镜像/条数/间隙/圆角/最小高度/颜色×2+渐变开关/平滑/灵敏度/帧率，全部实时生效并入撤销栈，滑杆拖动按 coalesce key 合并撤销）；BadgeFor「谱」徽标；新元素下拉经注册表自动获得「频谱」；数值框可键入（AttachValueBoxSync 注册）；渐变开关联动高频色行显隐。
 
 - code-review 说明：徽标用汉字「谱」而非 PRD 提到的 Segoe MDL2 Equalizer 字形——实际图层列表惯例全部为汉字徽标（音量=「音」等），跟随先例；帧率选项直接复用 `SpectrumConfig.AllowedFps`（消除 {24,30,60} 双份定义）；灵敏度滑杆上下界改绑 `Min/MaxSensitivity` 常量。
+
+- 用户真机回报进入编辑模式即崩（XamlParseException，行 378）——根因：条数滑杆 `Minimum="{x:Static core:SpectrumConfig.MinBarCount}"` 绑的是 **int** 常量，WPF XAML 的属性设置路径（DoubleConverter）不收 int 装箱值；同文件既有滑杆全部绑定 double 常量所以正常。修复：`MinBarCount/MaxBarCount` 改为 double 常量（与其余滑杆绑定常量惯例一致）。
+- 验证：pwsh 的 LoadFrom 冒烟在 .NET 10 上无法复现原崩溃（裁决力不足，弃用）；最终用临时 dotnet 控制台工程直接引用 App 程序集、构造真 MainWindow 并调用 SetEditMode(true)（与托盘菜单完全相同的生产路径）——修复后输出 `EDIT_MODE_ENTERED`（XAML 加载成功、编辑器窗口显示），旧 int 常量版本在同一冒烟下即用户的 XamlParseException。
