@@ -74,6 +74,10 @@ public partial class EditorWindow : Window
     {
         if (active)
         {
+            // The editor window is constructed fresh for each edit session (a closed
+            // window is not reused), and nothing populates the layer list until a
+            // mutation fires NotifyListChanged — so rebuild it on entry.
+            RebuildElementList();
             PopulateDisplayCombo();
         }
     }
