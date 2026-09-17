@@ -253,3 +253,77 @@ public sealed class KaraokeLineConfig : LyricsElementConfig
     /// <summary>Line-change transition.</summary>
     public KaraokeTransition KaraokeTransition { get; set; } = KaraokeTransition.Fade;
 }
+
+/// <summary>
+/// Spectrum element config: a bar visualizer of the system's live audio (WASAPI loopback,
+/// see ADR 0002). The element box is freely resizable; bar count and gap are the layout
+/// knobs and the per-bar width derives from them (AutoFill), so dragging the width
+/// reshapes the bars. Spectrum renders no text and carries no font parameters.
+/// </summary>
+public sealed class SpectrumConfig : ElementConfig
+{
+    public const double DefaultWidth = 480;
+    public const double DefaultHeight = 120;
+    public const int DefaultBarCount = 48;
+    public const double DefaultGap = 2;
+    public const double DefaultBarRadius = 2;
+    public const double DefaultMinBarHeight = 2;
+    public const double DefaultSmoothing = Spectrum.SpectrumSmoother.DefaultSmoothing;
+    public const double DefaultSensitivity = 1.0;
+    public const int DefaultFps = 60;
+    public const string DefaultBaseColor = "#FFFFFFFF";
+    public const string DefaultGradientColor = "#FF7FD4FF";
+
+    /// <summary>Bar counts the editor slider offers, and the bounds Normalize clamps to.</summary>
+    public const int MinBarCount = 8;
+    public const int MaxBarCount = 160;
+
+    /// <summary>Sensitivity gain bounds (linear factor); 1 is unity.</summary>
+    public const double MinSensitivity = 0.25;
+    public const double MaxSensitivity = 4.0;
+
+    /// <summary>Refresh rates the editor offers, in fps (array so callers can IndexOf).</summary>
+    public static readonly int[] AllowedFps = { 24, 30, 60 };
+
+    public override ElementType Kind => ElementType.Spectrum;
+    public override (double Width, double Height) SizeHint => (Width, Height);
+
+    public double Width { get; set; } = DefaultWidth;
+    public double Height { get; set; } = DefaultHeight;
+
+    /// <summary>Number of display bands; each bar renders one band.</summary>
+    public int BarCount { get; set; } = DefaultBarCount;
+
+    /// <summary>Gap between neighboring bars, in DIPs.</summary>
+    public double Gap { get; set; } = DefaultGap;
+
+    /// <summary>Corner radius rounding each bar's tip, in DIPs.</summary>
+    public double BarRadius { get; set; } = DefaultBarRadius;
+
+    /// <summary>Idle floor under each bar while audio is active, in DIPs.</summary>
+    public double MinBarHeight { get; set; } = DefaultMinBarHeight;
+
+    /// <summary>Direction bars grow from the element box; bars anchor at that edge.</summary>
+    public SpectrumGrowth Growth { get; set; } = SpectrumGrowth.Up;
+
+    /// <summary>Whether bars render mirrored around the axis perpendicular to <see cref="Growth"/>.</summary>
+    public bool Mirror { get; set; }
+
+    /// <summary>Bar color for the low-frequency end (and everywhere when no gradient).</summary>
+    public string BaseColor { get; set; } = DefaultBaseColor;
+
+    /// <summary>Whether color transitions toward <see cref="GradientColor"/> along the frequency axis.</summary>
+    public bool UseGradient { get; set; }
+
+    /// <summary>Bar color for the high-frequency end when <see cref="UseGradient"/> is on.</summary>
+    public string GradientColor { get; set; } = DefaultGradientColor;
+
+    /// <summary>Decay tail of falling bars in [0, 1]; 0 follows instantly.</summary>
+    public double Smoothing { get; set; } = DefaultSmoothing;
+
+    /// <summary>Linear input gain on the analyzed audio (0.25..4); 1 is unity.</summary>
+    public double Sensitivity { get; set; } = DefaultSensitivity;
+
+    /// <summary>Bar update rate in fps; one of <see cref="AllowedFps"/>.</summary>
+    public int Fps { get; set; } = DefaultFps;
+}

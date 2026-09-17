@@ -223,6 +223,11 @@ public partial class MainWindow
             visual.SetSampleVolume(_volumeMonitor.Current is null ? SampleContent.Volume : null);
         }
 
+        foreach (var visual in _spectrumVisuals)
+        {
+            visual.SetSampleMode(true);
+        }
+
         RefreshElementVisibility();
     }
 
@@ -232,6 +237,11 @@ public partial class MainWindow
         foreach (var visual in _volumeVisuals)
         {
             visual.SetSampleVolume(null);
+        }
+
+        foreach (var visual in _spectrumVisuals)
+        {
+            visual.SetSampleMode(false);
         }
 
         ApplyLyricsDocuments();

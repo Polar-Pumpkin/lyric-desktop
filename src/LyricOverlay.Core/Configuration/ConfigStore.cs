@@ -63,6 +63,25 @@ public sealed class ConfigStore
                 progress.Style = RatioDisplayStyle.None;
                 progress.ShowProgressBar = true;
             }
+
+            if (element is SpectrumConfig spectrum)
+            {
+                spectrum.BaseColor ??= SpectrumConfig.DefaultBaseColor;
+                spectrum.GradientColor ??= SpectrumConfig.DefaultGradientColor;
+                if (!Enum.IsDefined(spectrum.Growth))
+                {
+                    spectrum.Growth = SpectrumGrowth.Up;
+                }
+
+                if (!SpectrumConfig.AllowedFps.Contains(spectrum.Fps))
+                {
+                    spectrum.Fps = SpectrumConfig.DefaultFps;
+                }
+
+                spectrum.BarCount = (int)MathUtils.Clamp(spectrum.BarCount, SpectrumConfig.MinBarCount, SpectrumConfig.MaxBarCount);
+                spectrum.Sensitivity = MathUtils.Clamp(spectrum.Sensitivity, SpectrumConfig.MinSensitivity, SpectrumConfig.MaxSensitivity);
+                spectrum.Smoothing = MathUtils.Clamp(spectrum.Smoothing, 0.0, 1.0);
+            }
         }
 
         config.TargetDisplayDeviceName ??= "";

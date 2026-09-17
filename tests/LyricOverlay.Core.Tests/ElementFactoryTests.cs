@@ -82,6 +82,31 @@ public sealed class ElementFactoryTests
     }
 
     [Fact]
+    public void CreateElement_Spectrum_UsesTypeDefaultsAndBottomCenterAnchor()
+    {
+        var element = ElementFactory.CreateElement(ElementType.Spectrum, Array.Empty<string>(), 1920, 1080);
+
+        Assert.NotNull(element);
+        var spectrum = Assert.IsType<SpectrumConfig>(element);
+        Assert.Equal("spectrum-1", spectrum.Id);
+        Assert.Equal(ElementType.Spectrum, spectrum.Kind);
+        Assert.Equal(1920 / 2 - SpectrumConfig.DefaultWidth / 2, spectrum.X, 4);
+        Assert.Equal(1080 - SpectrumConfig.DefaultHeight - 20, spectrum.Y, 4);
+        Assert.Equal(SpectrumConfig.DefaultBarCount, spectrum.BarCount);
+        Assert.Equal(SpectrumGrowth.Up, spectrum.Growth);
+        Assert.False(spectrum.Mirror);
+        Assert.False(spectrum.UseGradient);
+    }
+
+    [Fact]
+    public void CreateElement_Spectrum_AllocatesPastGaps()
+    {
+        var element = ElementFactory.CreateElement(ElementType.Spectrum, new[] { "spectrum-1", "spectrum-2" }, 1920, 1080);
+
+        Assert.Equal("spectrum-3", element!.Id);
+    }
+
+    [Fact]
     public void CreateElement_AllTypes_ProduceDefaults()
     {
         foreach (var type in ElementTypeRegistry.All)

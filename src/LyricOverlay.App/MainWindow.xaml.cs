@@ -12,6 +12,7 @@ using LyricOverlay.Core.Imaging;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Presentation;
+using LyricOverlay.Core.Spectrum;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.YesPlayMusic;
@@ -47,7 +48,9 @@ public partial class MainWindow : Window
     private readonly List<CoverVisual> _coverVisuals = new();
     private readonly List<ProgressVisual> _progressVisuals = new();
     private readonly List<VolumeVisual> _volumeVisuals = new();
+    private readonly List<SpectrumVisual> _spectrumVisuals = new();
     private readonly VolumeMonitor _volumeMonitor;
+    private readonly SpectrumMonitor _spectrumMonitor;
 
     private EditorWindow? _editor;
     private IntPtr _hwnd;
@@ -73,7 +76,8 @@ public partial class MainWindow : Window
         CoverImageCache coverCache,
         AutoStartManager autoStartManager,
         string autoStartValueName,
-        IVolumeProvider volumeProvider)
+        IVolumeProvider volumeProvider,
+        ISpectrumSource spectrumSource)
     {
         InitializeComponent();
         _config = config;
@@ -84,6 +88,10 @@ public partial class MainWindow : Window
         _autoStartManager = autoStartManager;
         _autoStartValueName = autoStartValueName;
         _volumeMonitor = new VolumeMonitor(volumeProvider, clock);
+        _spectrumMonitor = new SpectrumMonitor(spectrumSource, clock);
+        // Demand must react to window visibility even when WPF stops rendering the
+        // hidden window — the frame hook alone could never stop the capture then.
+        IsVisibleChanged += (_, _) => UpdateSpectrumDemand();
         OverlayCanvas.MouseMove += OverlayCanvas_MouseMove;
         OverlayCanvas.MouseLeftButtonUp += OverlayCanvas_MouseLeftButtonUp;
 
@@ -261,6 +269,7 @@ public partial class MainWindow : Window
 
         _editMode = enabled;
         EditModeChanged?.Invoke(this, enabled);
+        UpdateSpectrumDemand();
         if (enabled)
         {
             RefreshDisplays();
@@ -334,6 +343,7 @@ public partial class MainWindow : Window
         CompositionTarget.Rendering -= OnFrameRendering;
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _orchestrator.StopPolling();
+        _spectrumMonitor.SetDemand(false);
         SaveConfigNow();
     }
 
@@ -427,6 +437,10 @@ public partial class MainWindow : Window
         {
             _volumeVisuals.Add(volume);
         }
+        else if (visual is SpectrumVisual spectrum)
+        {
+            _spectrumVisuals.Add(spectrum);
+        }
 
         OverlayCanvas.Children.Add(visual.Root);
         visual.GlobalShowShadow = _config.ShowElementShadow;
@@ -460,6 +474,10 @@ public partial class MainWindow : Window
         {
             _volumeVisuals.Remove(volume);
         }
+        else if (visual is SpectrumVisual spectrum)
+        {
+            _spectrumVisuals.Remove(spectrum);
+        }
 
         OverlayCanvas.Children.Remove(visual.Root);
     }
@@ -472,11 +490,21 @@ public partial class MainWindow : Window
         CoverConfig cover => new CoverVisual(cover, OverlayCanvas, SaveConfig, _coverCache),
         ProgressConfig progress => new ProgressVisual(progress, OverlayCanvas, SaveConfig),
         VolumeConfig volume => new VolumeVisual(volume, OverlayCanvas, SaveConfig, _volumeMonitor),
+        SpectrumConfig spectrum => new SpectrumVisual(spectrum, OverlayCanvas, SaveConfig, _spectrumMonitor),
         _ => null,
     };
 
     private void OnFrameRendering(object? sender, EventArgs e)
     {
+        // Demand first: starts the shared capture when a visible spectrum element needs
+        // it (never in edit mode — that runs samples), stops it when the last one goes.
+        UpdateSpectrumDemand();
+        var renderingTime = e is RenderingEventArgs rendering ? rendering.RenderingTime : TimeSpan.Zero;
+        foreach (var visual in _spectrumVisuals)
+        {
+            visual.UpdateFrame(renderingTime);
+        }
+
         foreach (var visual in _volumeVisuals)
         {
             visual.UpdateFrame();
@@ -528,6 +556,17 @@ public partial class MainWindow : Window
         }
 
         UpdateSizeLabel();
+    }
+
+    /// <summary>
+    /// The spectrum capture runs only while the overlay shows at least one visible
+    /// spectrum element outside edit mode (power first): with no demand the shared
+    /// source stops and its device is released.
+    /// </summary>
+    private void UpdateSpectrumDemand()
+    {
+        var demand = !_editMode && IsVisible && _spectrumVisuals.Any(visual => visual.Config.Visible);
+        _spectrumMonitor.SetDemand(demand);
     }
 
     private async void StartPolling()

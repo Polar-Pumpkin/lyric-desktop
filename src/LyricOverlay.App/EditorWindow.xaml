@@ -349,6 +349,108 @@
                         </StackPanel>
                     </StackPanel>
 
+                    <StackPanel x:Name="SpectrumPanelSection" Visibility="Collapsed">
+                        <TextBlock Text="▾ 频谱" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                   Margin="0,12,0,0" Cursor="Hand"
+                                   MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="SpectrumPanelRows" />
+                        <StackPanel x:Name="SpectrumPanelRows">
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="方向" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <ComboBox x:Name="SpectrumGrowthCombo" HorizontalAlignment="Stretch"
+                                          SelectionChanged="SpectrumGrowthCombo_SelectionChanged">
+                                    <ComboBoxItem Content="向上" Tag="Up" />
+                                    <ComboBoxItem Content="向下" Tag="Down" />
+                                    <ComboBoxItem Content="向左" Tag="Left" />
+                                    <ComboBoxItem Content="向右" Tag="Right" />
+                                </ComboBox>
+                            </DockPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="镜像" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <CheckBox x:Name="SpectrumMirrorCheck" VerticalAlignment="Center"
+                                          Checked="SpectrumMirrorCheck_Checked"
+                                          Unchecked="SpectrumMirrorCheck_Unchecked" />
+                            </StackPanel>
+
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="条数" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <TextBox x:Name="SpectrumBarCountValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                                <Slider x:Name="SpectrumBarCountSlider"
+                                        Minimum="{x:Static core:SpectrumConfig.MinBarCount}"
+                                        Maximum="{x:Static core:SpectrumConfig.MaxBarCount}" VerticalAlignment="Center"
+                                        ValueChanged="SpectrumBarCountSlider_ValueChanged" />
+                            </DockPanel>
+
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="间隙" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <TextBox x:Name="SpectrumGapValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                                <Slider x:Name="SpectrumGapSlider" Minimum="0" Maximum="16" VerticalAlignment="Center"
+                                        ValueChanged="SpectrumGapSlider_ValueChanged" />
+                            </DockPanel>
+
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="圆角" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <TextBox x:Name="SpectrumRadiusValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                                <Slider x:Name="SpectrumRadiusSlider" Minimum="0" Maximum="8" VerticalAlignment="Center"
+                                        ValueChanged="SpectrumRadiusSlider_ValueChanged" />
+                            </DockPanel>
+
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="最小高度" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <TextBox x:Name="SpectrumMinHeightValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                                <Slider x:Name="SpectrumMinHeightSlider" Minimum="0" Maximum="16" VerticalAlignment="Center"
+                                        ValueChanged="SpectrumMinHeightSlider_ValueChanged" />
+                            </DockPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="颜色" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <local:ColorField x:Name="SpectrumBaseColorField"
+                                                  ColorCommitted="OnSpectrumBaseColorCommitted" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="双色渐变" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <CheckBox x:Name="SpectrumGradientCheck" VerticalAlignment="Center"
+                                          Checked="SpectrumGradientCheck_Checked"
+                                          Unchecked="SpectrumGradientCheck_Unchecked" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="SpectrumGradientRow" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
+                                <TextBlock Text="高频色" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <local:ColorField x:Name="SpectrumGradientColorField"
+                                                  ColorCommitted="OnSpectrumGradientColorCommitted" />
+                            </StackPanel>
+
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="平滑度" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <TextBox x:Name="SpectrumSmoothingValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                                <Slider x:Name="SpectrumSmoothingSlider" Minimum="0" Maximum="1" TickFrequency="0.01"
+                                        IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                        ValueChanged="SpectrumSmoothingSlider_ValueChanged" />
+                            </DockPanel>
+
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="灵敏度" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <TextBox x:Name="SpectrumSensitivityValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                                <Slider x:Name="SpectrumSensitivitySlider"
+                                        Minimum="{x:Static core:SpectrumConfig.MinSensitivity}"
+                                        Maximum="{x:Static core:SpectrumConfig.MaxSensitivity}" TickFrequency="0.05"
+                                        IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                        ValueChanged="SpectrumSensitivitySlider_ValueChanged" />
+                            </DockPanel>
+
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="刷新帧率" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                                <ComboBox x:Name="SpectrumFpsCombo" HorizontalAlignment="Stretch"
+                                          SelectionChanged="SpectrumFpsCombo_SelectionChanged">
+                                    <ComboBoxItem Content="24 fps" Tag="24" />
+                                    <ComboBoxItem Content="30 fps" Tag="30" />
+                                    <ComboBoxItem Content="60 fps" Tag="60" />
+                                </ComboBox>
+                            </DockPanel>
+                        </StackPanel>
+                    </StackPanel>
+
                     <StackPanel x:Name="TitlePanelSection" Visibility="Collapsed">
                         <TextBlock Text="▾ 标题+作者" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
                                    Margin="0,12,0,0" Cursor="Hand"

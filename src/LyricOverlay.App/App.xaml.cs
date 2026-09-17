@@ -75,7 +75,8 @@ public partial class App : Application
             new CoverImageCache(http),
             autoStartManager,
             AutoStartValueName,
-            new CoreAudioVolumeProvider());
+            new CoreAudioVolumeProvider(),
+            new WasapiLoopbackSource());
         _window.BalloonRequested += (_, message) =>
             _trayIcon?.ShowBalloonTip(3000, "LyricOverlay", message, ToolTipIcon.Info);
 

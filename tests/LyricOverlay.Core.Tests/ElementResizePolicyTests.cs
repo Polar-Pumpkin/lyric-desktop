@@ -384,4 +384,48 @@ public sealed class ElementResizePolicyTests
 
         Assert.Equal(28, config.FontSize);
     }
+
+    [Fact]
+    public void Spectrum_BottomRight_GrowsBothDimensions_NoShift()
+    {
+        var config = new SpectrumConfig { Width = 480, Height = 120 };
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 60, 30, 120);
+
+        Assert.Equal(0, shiftX);
+        Assert.Equal(0, shiftY);
+        Assert.Equal(540, config.Width);
+        Assert.Equal(150, config.Height);
+    }
+
+    [Fact]
+    public void Spectrum_TopLeft_ShrinksAndShiftsPosition()
+    {
+        var config = new SpectrumConfig { Width = 480, Height = 120 };
+        var (shiftX, shiftY) = ElementResizePolicy.ApplyResize(config, ResizeCorner.TopLeft, -80, -40, 120);
+
+        Assert.Equal(80, shiftX, 4);
+        Assert.Equal(40, shiftY, 4);
+        Assert.Equal(400, config.Width);
+        Assert.Equal(80, config.Height);
+    }
+
+    [Fact]
+    public void Spectrum_ClampsWidthToOnePixelPerBar()
+    {
+        var config = new SpectrumConfig { Width = 480, Height = 120, BarCount = 48, Gap = 2 };
+        ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, -100000, 0, 120);
+
+        // 48 bars × 1 px + 47 gaps × 2 px = 142
+        Assert.Equal(142, config.Width);
+    }
+
+    [Fact]
+    public void Spectrum_ClampsToAbsoluteSizeBounds()
+    {
+        var config = new SpectrumConfig { Width = 480, Height = 120, BarCount = 8, Gap = 0 };
+        ElementResizePolicy.ApplyResize(config, ResizeCorner.BottomRight, 100000, -100000, 120);
+
+        Assert.Equal(ElementResizePolicy.MaxSpectrumWidth, config.Width);
+        Assert.Equal(ElementResizePolicy.MinSpectrumHeight, config.Height);
+    }
 }

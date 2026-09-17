@@ -121,6 +121,11 @@ public static class ElementFactory
             X = boundsWidth / 2 - RatioDisplayConfig.DefaultBarWidth / 2,
             Y = boundsHeight * 0.82 + 40,
         },
+        ElementType.Spectrum => new SpectrumConfig
+        {
+            X = boundsWidth / 2 - SpectrumConfig.DefaultWidth / 2,
+            Y = boundsHeight - SpectrumConfig.DefaultHeight - 20,
+        },
         _ => null,
     };
 }

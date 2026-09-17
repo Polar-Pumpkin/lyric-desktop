@@ -118,6 +118,7 @@ public partial class EditorWindow
         ElementType.VerticalLyrics => ('词', Color.FromRgb(0xE0, 0xA6, 0x3F)),
         ElementType.KaraokeLine => ('卡', Color.FromRgb(0xE0, 0x6C, 0x9F)),
         ElementType.Volume => ('音', Color.FromRgb(0x6A, 0xC0, 0xC0)),
+        ElementType.Spectrum => ('谱', Color.FromRgb(0x7F, 0xB3, 0xD4)),
         _ => ('？', Colors.Gray),
     };
 
@@ -384,6 +385,7 @@ public partial class EditorWindow
         var isProgress = config is ProgressConfig;
         var isTitleArtist = config is TitleArtistConfig;
         var isVolume = config is VolumeConfig;
+        var isSpectrum = config is SpectrumConfig;
         AlignmentPanelSection.Visibility = isLyrics || isKaraoke || isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
         LyricsPanelSection.Visibility = isLyrics ? Visibility.Visible : Visibility.Collapsed;
         KaraokePanelSection.Visibility = isKaraoke ? Visibility.Visible : Visibility.Collapsed;
@@ -392,6 +394,7 @@ public partial class EditorWindow
         ProgressPanelSection.Visibility = isProgress ? Visibility.Visible : Visibility.Collapsed;
         TitlePanelSection.Visibility = isTitleArtist ? Visibility.Visible : Visibility.Collapsed;
         VolumePanelSection.Visibility = isVolume ? Visibility.Visible : Visibility.Collapsed;
+        SpectrumPanelSection.Visibility = isSpectrum ? Visibility.Visible : Visibility.Collapsed;
 
         OpacitySlider.Value = config.Opacity;
         VisibleCheck.IsChecked = config.Visible;
@@ -469,6 +472,28 @@ public partial class EditorWindow
             VolumeRingThicknessSlider.Value = volume.RingThickness;
             VolumeTextSpacingSlider.Value = volume.TextSpacing;
             VolumeTextSpacingValueText.Text = $"{volume.TextSpacing:0}";
+        }
+        else if (config is SpectrumConfig spectrum)
+        {
+            SpectrumGrowthCombo.SelectedIndex = Math.Max(0, Array.IndexOf(SpectrumGrowthValues, spectrum.Growth));
+            SpectrumMirrorCheck.IsChecked = spectrum.Mirror;
+            SpectrumBarCountSlider.Value = spectrum.BarCount;
+            SpectrumBarCountValueText.Text = $"{spectrum.BarCount:0}";
+            SpectrumGapSlider.Value = spectrum.Gap;
+            SpectrumGapValueText.Text = $"{spectrum.Gap:0}";
+            SpectrumRadiusSlider.Value = spectrum.BarRadius;
+            SpectrumRadiusValueText.Text = $"{spectrum.BarRadius:0}";
+            SpectrumMinHeightSlider.Value = spectrum.MinBarHeight;
+            SpectrumMinHeightValueText.Text = $"{spectrum.MinBarHeight:0}";
+            SpectrumBaseColorField.Text = spectrum.BaseColor;
+            SpectrumGradientCheck.IsChecked = spectrum.UseGradient;
+            ApplySpectrumGradientPanel(spectrum.UseGradient);
+            SpectrumGradientColorField.Text = spectrum.GradientColor;
+            SpectrumSmoothingSlider.Value = spectrum.Smoothing;
+            SpectrumSmoothingValueText.Text = $"{spectrum.Smoothing:0.00}";
+            SpectrumSensitivitySlider.Value = spectrum.Sensitivity;
+            SpectrumSensitivityValueText.Text = $"{spectrum.Sensitivity:0.00}";
+            SpectrumFpsCombo.SelectedIndex = Math.Max(0, Array.IndexOf(SpectrumConfig.AllowedFps, spectrum.Fps));
         }
 
         SyncCoordinateBox();
@@ -1213,6 +1238,12 @@ public partial class EditorWindow
         AttachValueBox(CurrentLineScaleValueText, CurrentLineScaleSlider, "0.00");
         AttachValueBox(KaraokeMaxWidthValueText, KaraokeMaxWidthSlider, "0");
         AttachValueBox(TitleWidthValueText, TitleWidthSlider, "0");
+        AttachValueBox(SpectrumBarCountValueText, SpectrumBarCountSlider, "0");
+        AttachValueBox(SpectrumGapValueText, SpectrumGapSlider, "0");
+        AttachValueBox(SpectrumRadiusValueText, SpectrumRadiusSlider, "0");
+        AttachValueBox(SpectrumMinHeightValueText, SpectrumMinHeightSlider, "0");
+        AttachValueBox(SpectrumSmoothingValueText, SpectrumSmoothingSlider, "0.00");
+        AttachValueBox(SpectrumSensitivityValueText, SpectrumSensitivitySlider, "0.00");
         AttachValueBox(GlobalOutlineThicknessValueText, GlobalOutlineThicknessSlider, "0.0");
     }
 
@@ -1248,6 +1279,105 @@ public partial class EditorWindow
 
     private void ApplyManualLyrics_Click(object sender, RoutedEventArgs e)
         => ManualLyricsStatus.Text = _host.ApplyManualLyricsText(ManualLyricsBox.Text);
+
+    // ------------------------------------------------------------------
+    // Spectrum panel
+    // ------------------------------------------------------------------
+
+    private void SpectrumGrowthCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SpectrumGrowthCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var value = SpectrumGrowthValues[SpectrumGrowthCombo.SelectedIndex];
+        CommitSelectedConfig<SpectrumConfig>(config => config.Growth = value);
+    }
+
+    private void SpectrumMirrorCheck_Checked(object sender, RoutedEventArgs e) => CommitSpectrumMirror();
+
+    private void SpectrumMirrorCheck_Unchecked(object sender, RoutedEventArgs e) => CommitSpectrumMirror();
+
+    private void CommitSpectrumMirror()
+        => CommitSelectedConfig<SpectrumConfig>(config => config.Mirror = SpectrumMirrorCheck.IsChecked == true);
+
+    private void SpectrumBarCountSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<SpectrumConfig>(config =>
+        {
+            config.BarCount = (int)SpectrumBarCountSlider.Value;
+            SpectrumBarCountValueText.Text = $"{config.BarCount:0}";
+        }, "spectrum-bar-count");
+
+    private void SpectrumGapSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<SpectrumConfig>(config =>
+        {
+            config.Gap = SpectrumGapSlider.Value;
+            SpectrumGapValueText.Text = $"{config.Gap:0}";
+        }, "spectrum-gap");
+
+    private void SpectrumRadiusSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<SpectrumConfig>(config =>
+        {
+            config.BarRadius = SpectrumRadiusSlider.Value;
+            SpectrumRadiusValueText.Text = $"{config.BarRadius:0}";
+        }, "spectrum-radius");
+
+    private void SpectrumMinHeightSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<SpectrumConfig>(config =>
+        {
+            config.MinBarHeight = SpectrumMinHeightSlider.Value;
+            SpectrumMinHeightValueText.Text = $"{config.MinBarHeight:0}";
+        }, "spectrum-min-height");
+
+    private void OnSpectrumBaseColorCommitted(object? sender, EventArgs e)
+        => CommitSelectedConfig<SpectrumConfig>(config => config.BaseColor = SpectrumBaseColorField.Text, "spectrum-base-color");
+
+    private void SpectrumGradientCheck_Checked(object sender, RoutedEventArgs e) => CommitSpectrumGradient();
+
+    private void SpectrumGradientCheck_Unchecked(object sender, RoutedEventArgs e) => CommitSpectrumGradient();
+
+    private void CommitSpectrumGradient()
+    {
+        if (CommitSelectedConfig<SpectrumConfig>(config => config.UseGradient = SpectrumGradientCheck.IsChecked == true))
+        {
+            ApplySpectrumGradientPanel(SpectrumGradientCheck.IsChecked == true);
+        }
+    }
+
+    private void ApplySpectrumGradientPanel(bool enabled)
+        => SpectrumGradientRow.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnSpectrumGradientColorCommitted(object? sender, EventArgs e)
+        => CommitSelectedConfig<SpectrumConfig>(config => config.GradientColor = SpectrumGradientColorField.Text, "spectrum-gradient-color");
+
+    private void SpectrumSmoothingSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<SpectrumConfig>(config =>
+        {
+            config.Smoothing = SpectrumSmoothingSlider.Value;
+            SpectrumSmoothingValueText.Text = $"{config.Smoothing:0.00}";
+        }, "spectrum-smoothing");
+
+    private void SpectrumSensitivitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig<SpectrumConfig>(config =>
+        {
+            config.Sensitivity = SpectrumSensitivitySlider.Value;
+            SpectrumSensitivityValueText.Text = $"{config.Sensitivity:0.00}";
+        }, "spectrum-sensitivity");
+
+    private void SpectrumFpsCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SpectrumFpsCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var fps = SpectrumConfig.AllowedFps[SpectrumFpsCombo.SelectedIndex];
+        CommitSelectedConfig<SpectrumConfig>(config => config.Fps = fps);
+    }
+
+    private static readonly SpectrumGrowth[] SpectrumGrowthValues =
+        { SpectrumGrowth.Up, SpectrumGrowth.Down, SpectrumGrowth.Left, SpectrumGrowth.Right };
 
     private static readonly ElementAlignment[] AlignmentValues =
         { ElementAlignment.Left, ElementAlignment.Center, ElementAlignment.Right };

@@ -67,6 +67,18 @@ public static class ElementResizePolicy
     /// <summary>Widest title+artist text region, in DIPs.</summary>
     public const double MaxTitleWidth = 4000;
 
+    /// <summary>Narrowest spectrum element box, in DIPs (bar width may still clamp it further).</summary>
+    public const double MinSpectrumWidth = 60;
+
+    /// <summary>Widest spectrum element box, in DIPs.</summary>
+    public const double MaxSpectrumWidth = 4000;
+
+    /// <summary>Shortest spectrum element box, in DIPs.</summary>
+    public const double MinSpectrumHeight = 16;
+
+    /// <summary>Tallest spectrum element box, in DIPs.</summary>
+    public const double MaxSpectrumHeight = 1000;
+
     /// <summary>
     /// Applies a corner drag of <paramref name="deltaWidth"/>/<paramref name="deltaHeight"/>
     /// (signed, corner already applied) to <paramref name="config"/>, mutating the size
@@ -97,6 +109,21 @@ public static class ElementResizePolicy
                 var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinCoverSize, MaxCoverSize);
                 cover.Width = width;
                 cover.Height = height;
+                return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
+            }
+
+            case SpectrumConfig spectrum:
+            {
+                // AutoFill sizing: width and height are free, but the width may never
+                // shrink below one pixel per bar (plus gaps) so every band stays visible.
+                var minWidth = spectrum.BarCount + Math.Max(0, spectrum.BarCount - 1) * spectrum.Gap;
+                var floor = Math.Max(MinSpectrumWidth, minWidth);
+                var baselineWidth = spectrum.Width;
+                var baselineHeight = spectrum.Height;
+                var width = MathUtils.Clamp(baselineWidth + deltaWidth, floor, MaxSpectrumWidth);
+                var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinSpectrumHeight, MaxSpectrumHeight);
+                spectrum.Width = width;
+                spectrum.Height = height;
                 return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
             }
 

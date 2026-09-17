@@ -129,4 +129,16 @@ public sealed class DisplayLayoutTests
         Assert.Equal((1920 - 300) / 2, x, 4);
         Assert.Equal(1080 - DisplayLayout.PresetMargin - 200, y, 4);
     }
+
+    [Fact]
+    public void MigrateElements_SpectrumBoxStaysOnScreenViaSizeHint()
+    {
+        var spectrum = new SpectrumConfig { X = 1400, Y = 900, Width = 480, Height = 120 };
+
+        DisplayLayout.MigrateElements(new ElementConfig[] { spectrum }, 1920, 1080, 1280, 720);
+
+        // The configured box size constrains the migration clamp: nothing flies off-screen.
+        Assert.InRange(spectrum.X, 0, 1280 - 480);
+        Assert.InRange(spectrum.Y, 0, 720 - 120);
+    }
 }

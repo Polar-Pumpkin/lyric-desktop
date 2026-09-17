@@ -14,6 +14,7 @@ public enum ElementType
     VerticalLyrics,
     KaraokeLine,
     Volume,
+    Spectrum,
 }
 
 /// <summary>Text alignment for lyrics/title+artist elements.
@@ -87,6 +88,20 @@ public enum PieceAnchor
 }
 
 /// <summary>
+/// Direction spectrum bars grow from the element box: bars anchor at that edge and
+/// extend toward the opposite one. <see cref="Up"/> (the zero value) is the default and
+/// the fallback for unrecognized or null values; mirroring always unfolds perpendicular
+/// to the growth axis.
+/// </summary>
+public enum SpectrumGrowth
+{
+    Up = 0,
+    Down,
+    Left,
+    Right,
+}
+
+/// <summary>
 /// Single registry for element-type facts: the UI display label and the id slug.
 /// Every fact about a type lives here, so adding a type touches this file plus the
 /// renderers — not a switch spread across eight files.
@@ -102,6 +117,7 @@ public static class ElementTypeRegistry
         ElementType.VerticalLyrics,
         ElementType.KaraokeLine,
         ElementType.Volume,
+        ElementType.Spectrum,
     };
 
     /// <summary>Human-readable label for the edit sidebar.</summary>
@@ -113,6 +129,7 @@ public static class ElementTypeRegistry
         ElementType.VerticalLyrics => "多行歌词",
         ElementType.KaraokeLine => "卡拉 OK",
         ElementType.Volume => "音量",
+        ElementType.Spectrum => "频谱",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
@@ -125,6 +142,7 @@ public static class ElementTypeRegistry
         ElementType.VerticalLyrics => "vertical-lyrics",
         ElementType.KaraokeLine => "karaoke-line",
         ElementType.Volume => "volume",
+        ElementType.Spectrum => "spectrum",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 }

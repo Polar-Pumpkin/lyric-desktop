@@ -827,6 +827,135 @@ public sealed class ConfigStoreTests : IDisposable
     }
 
     [Fact]
+    public void SaveThenLoad_RoundTripsSpectrumElementFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new SpectrumConfig
+        {
+            Id = "spectrum-1",
+            Width = 640,
+            Height = 140,
+            BarCount = 64,
+            Gap = 4,
+            BarRadius = 3,
+            MinBarHeight = 4,
+            Growth = SpectrumGrowth.Left,
+            Mirror = true,
+            BaseColor = "#FF112233",
+            UseGradient = true,
+            GradientColor = "#FF445566",
+            Smoothing = 0.7,
+            Sensitivity = 2.5,
+            Fps = 30,
+        });
+
+        _store.Save(config);
+        var element = Assert.Single(_store.Load().Elements);
+
+        var spectrum = Assert.IsType<SpectrumConfig>(element);
+        Assert.Equal(ElementType.Spectrum, spectrum.Kind);
+        Assert.Equal(640, spectrum.Width);
+        Assert.Equal(140, spectrum.Height);
+        Assert.Equal(64, spectrum.BarCount);
+        Assert.Equal(4, spectrum.Gap);
+        Assert.Equal(3, spectrum.BarRadius);
+        Assert.Equal(4, spectrum.MinBarHeight);
+        Assert.Equal(SpectrumGrowth.Left, spectrum.Growth);
+        Assert.True(spectrum.Mirror);
+        Assert.Equal("#FF112233", spectrum.BaseColor);
+        Assert.True(spectrum.UseGradient);
+        Assert.Equal("#FF445566", spectrum.GradientColor);
+        Assert.Equal(0.7, spectrum.Smoothing);
+        Assert.Equal(2.5, spectrum.Sensitivity);
+        Assert.Equal(30, spectrum.Fps);
+    }
+
+    [Fact]
+    public void Save_WritesOnlySpectrumFields()
+    {
+        var config = AppConfig.CreateDefault();
+        config.Elements.Add(new SpectrumConfig { Id = "spectrum-1" });
+
+        _store.Save(config);
+        var json = File.ReadAllText(_store.Path);
+
+        Assert.Contains("\"type\": \"Spectrum\"", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"barCount\": 48", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("fontSize", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("barWidth", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("karaokeColor", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Load_WhenSpectrumFieldsMissing_UsesDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Spectrum" } ] }
+            """);
+
+        var element = Assert.Single(_store.Load().Elements);
+
+        var spectrum = Assert.IsType<SpectrumConfig>(element);
+        Assert.Equal(SpectrumConfig.DefaultWidth, spectrum.Width);
+        Assert.Equal(SpectrumConfig.DefaultHeight, spectrum.Height);
+        Assert.Equal(SpectrumConfig.DefaultBarCount, spectrum.BarCount);
+        Assert.Equal(SpectrumGrowth.Up, spectrum.Growth);
+        Assert.False(spectrum.Mirror);
+        Assert.False(spectrum.UseGradient);
+        Assert.Equal(SpectrumConfig.DefaultSensitivity, spectrum.Sensitivity);
+        Assert.Equal(SpectrumConfig.DefaultFps, spectrum.Fps);
+    }
+
+    [Fact]
+    public void Load_WhenSpectrumGrowthUnknown_FallsBackToUp()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Spectrum", "growth": "Diagonal" } ] }
+            """);
+
+        var spectrum = Assert.IsType<SpectrumConfig>(Assert.Single(_store.Load().Elements));
+
+        Assert.Equal(SpectrumGrowth.Up, spectrum.Growth);
+    }
+
+    [Fact]
+    public void Load_WhenSpectrumColorsNull_FallsBackToDefaults()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Spectrum", "baseColor": null, "gradientColor": null } ] }
+            """);
+
+        var spectrum = Assert.IsType<SpectrumConfig>(Assert.Single(_store.Load().Elements));
+
+        Assert.Equal(SpectrumConfig.DefaultBaseColor, spectrum.BaseColor);
+        Assert.Equal(SpectrumConfig.DefaultGradientColor, spectrum.GradientColor);
+    }
+
+    [Fact]
+    public void Load_WhenSpectrumFpsInvalid_FallsBackToDefault()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Spectrum", "fps": 90 } ] }
+            """);
+
+        var spectrum = Assert.IsType<SpectrumConfig>(Assert.Single(_store.Load().Elements));
+
+        Assert.Equal(SpectrumConfig.DefaultFps, spectrum.Fps);
+    }
+
+    [Fact]
+    public void Load_WhenSpectrumBarCountOutOfRange_Clamps()
+    {
+        File.WriteAllText(_store.Path, """
+            { "elements": [ { "id": "el-1", "type": "Spectrum", "barCount": 9999 } ] }
+            """);
+
+        var spectrum = Assert.IsType<SpectrumConfig>(Assert.Single(_store.Load().Elements));
+
+        Assert.Equal(SpectrumConfig.MaxBarCount, spectrum.BarCount);
+    }
+
+    [Fact]
     public void Save_WritesOnlyTheConcreteTypesFields()
     {
         var config = AppConfig.CreateDefault();

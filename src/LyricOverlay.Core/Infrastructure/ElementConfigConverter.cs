@@ -72,6 +72,7 @@ public sealed class ElementConfigConverter : JsonConverter<ElementConfig>
         "verticallyrics" => typeof(VerticalLyricsConfig),
         "karaokeline" => typeof(KaraokeLineConfig),
         "volume" => typeof(VolumeConfig),
+        "spectrum" => typeof(SpectrumConfig),
         _ => typeof(ElementConfig),
     };
 
@@ -97,6 +98,7 @@ public sealed class ElementConfigConverter : JsonConverter<ElementConfig>
         ElementType.VerticalLyrics => "VerticalLyrics",
         ElementType.KaraokeLine => "KaraokeLine",
         ElementType.Volume => "Volume",
+        ElementType.Spectrum => "Spectrum",
         _ => "Unknown",
     };
 }
