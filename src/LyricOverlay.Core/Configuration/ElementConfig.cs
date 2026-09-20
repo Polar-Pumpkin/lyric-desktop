@@ -21,6 +21,12 @@ public class ElementConfig
     public double Y { get; set; }
     public double Opacity { get; set; } = 1.0;
 
+    /// <summary>Audio-reactive dynamics participation; see <see cref="DynamicsMode"/>.</summary>
+    public DynamicsMode DynamicsMode { get; set; } = DynamicsMode.FollowGlobal;
+
+    /// <summary>Intensity multiplier (0..2) applied when <see cref="DynamicsMode"/> is <see cref="DynamicsMode.Custom"/>.</summary>
+    public double DynamicsIntensity { get; set; } = 1.0;
+
     /// <summary>The element type this config instance belongs to; <see cref="ElementType.Unknown"/> for the base fallback.</summary>
     [JsonIgnore]
     public virtual ElementType Kind => ElementType.Unknown;
@@ -287,6 +293,13 @@ public sealed class SpectrumConfig : ElementConfig
 
     public override ElementType Kind => ElementType.Spectrum;
     public override (double Width, double Height) SizeHint => (Width, Height);
+
+    public SpectrumConfig()
+    {
+        // The spectrum is itself audio-reactive; stacking element dynamics on top of the
+        // live bars would double-animate, so the default opts out (user can re-enable).
+        DynamicsMode = DynamicsMode.Off;
+    }
 
     public double Width { get; set; } = DefaultWidth;
     public double Height { get; set; } = DefaultHeight;

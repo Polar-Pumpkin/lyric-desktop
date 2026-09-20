@@ -42,8 +42,19 @@ public sealed class ConfigStore
     public static void Normalize(AppConfig config)
     {
         config.Elements ??= new List<ElementConfig>();
+        config.Dynamics ??= new DynamicsConfig();
+        config.Dynamics.Intensity = MathUtils.Clamp(config.Dynamics.Intensity, DynamicsConfig.MinIntensity, DynamicsConfig.MaxIntensity);
+        config.Dynamics.BreathWeight = MathUtils.Clamp(config.Dynamics.BreathWeight, 0.0, 1.0);
+        config.Dynamics.PulseWeight = MathUtils.Clamp(config.Dynamics.PulseWeight, 0.0, 1.0);
         foreach (var element in config.Elements)
         {
+            if (!Enum.IsDefined(element.DynamicsMode))
+            {
+                element.DynamicsMode = DynamicsMode.FollowGlobal;
+            }
+
+            element.DynamicsIntensity = MathUtils.Clamp(element.DynamicsIntensity, 0.0, DynamicsConfig.MaxIntensity);
+
             if (element is TextElementConfig text)
             {
                 text.FontFamily ??= TextElementConfig.DefaultFontFamily;

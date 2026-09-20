@@ -42,6 +42,9 @@ public sealed class AppConfig
     /// <summary>Global: whether the app starts with Windows (registry Run key). Default off.</summary>
     public bool AutoStart { get; set; }
 
+    /// <summary>Global: audio-reactive dynamics master settings (breath/pulse intensity and weights).</summary>
+    public DynamicsConfig Dynamics { get; set; } = new();
+
     /// <summary>Whether the editor window's saved bounds below are valid; false until the first edit session.</summary>
     public bool EditorWindowBoundsSaved { get; set; }
 

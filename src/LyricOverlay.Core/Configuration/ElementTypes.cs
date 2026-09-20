@@ -102,6 +102,20 @@ public enum SpectrumGrowth
 }
 
 /// <summary>
+/// An element's audio-reactive dynamics participation. <see cref="FollowGlobal"/> (the
+/// zero value, also the fallback for unrecognized or null values) applies the global
+/// <see cref="DynamicsConfig"/>; <see cref="Off"/> keeps the element at its rest pose;
+/// <see cref="Custom"/> applies the global shape but scales it by the element's own
+/// <see cref="ElementConfig.DynamicsIntensity"/>.
+/// </summary>
+public enum DynamicsMode
+{
+    FollowGlobal = 0,
+    Off,
+    Custom,
+}
+
+/// <summary>
 /// Single registry for element-type facts: the UI display label and the id slug.
 /// Every fact about a type lives here, so adding a type touches this file plus the
 /// renderers — not a switch spread across eight files.
