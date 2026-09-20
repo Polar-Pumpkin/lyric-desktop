@@ -16,8 +16,8 @@ public sealed class DynamicsEnvelope
     /// <summary>Decay time constant of the pulse channel after a beat.</summary>
     public const double PulseTauSeconds = 0.15;
 
-    /// <summary>Time constant for easing back to rest when the pipeline goes inactive.</summary>
-    public const double RestTauSeconds = 0.4;
+    /// <summary>Time constant for easing back to rest when the pipeline goes inactive; ~1 s to visually settle from full scale.</summary>
+    public const double RestTauSeconds = 0.25;
 
     /// <summary>Gain on the raw level before it becomes the breath target, so typical mixes breathe visibly.</summary>
     public const float LevelGain = 2.0f;

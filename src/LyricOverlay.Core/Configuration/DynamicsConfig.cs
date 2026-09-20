@@ -1,18 +1,26 @@
 namespace LyricOverlay.Core.Configuration;
 
 /// <summary>
-/// Global "dynamics" master settings (动态): one set of audio-reactive parameters for the
-/// whole overlay. Elements either follow these (<see cref="DynamicsMode.FollowGlobal"/>),
+/// Global audio-reactive dynamics master settings (音频动效主控): one set of parameters for
+/// the whole overlay. Elements either follow these (<see cref="DynamicsMode.FollowGlobal"/>),
 /// opt out (<see cref="DynamicsMode.Off"/>), or override just the intensity
 /// (<see cref="DynamicsMode.Custom"/>) — see <see cref="ElementConfig.DynamicsMode"/>.
 /// </summary>
 public sealed class DynamicsConfig
 {
+    /// <summary>Overall dynamics strength applied when <see cref="Enabled"/> is on and no element overrides it.</summary>
     public const double DefaultIntensity = 1.0;
+
+    /// <summary>Lower clamp of <see cref="Intensity"/> (fully still).</summary>
     public const double MinIntensity = 0.0;
+
+    /// <summary>Upper clamp of <see cref="Intensity"/> (and of the per-element custom intensity).</summary>
     public const double MaxIntensity = 2.0;
 
+    /// <summary>Default weight of the level-driven breath channel.</summary>
     public const double DefaultBreathWeight = 0.6;
+
+    /// <summary>Default weight of the beat-driven pulse channel.</summary>
     public const double DefaultPulseWeight = 1.0;
 
     /// <summary>Master switch; off settles every element at its rest pose.</summary>

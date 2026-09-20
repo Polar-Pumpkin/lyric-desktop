@@ -655,7 +655,7 @@
                     </DockPanel>
 
                     <Separator Margin="0,12,0,2" />
-                    <TextBlock Text="音频动感" FontSize="13" FontWeight="Bold" Foreground="White"
+                    <TextBlock Text="音频动效" FontSize="13" FontWeight="Bold" Foreground="White"
                                ToolTip="元素随音乐呼吸与节拍脉动；每个元素可在元素面板单独开关或调强度" />
                     <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                         <TextBlock Text="动感开关" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />

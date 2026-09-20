@@ -323,14 +323,13 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
 
     /// <summary>The audio-reactive sheen: a whiter tint of the fill hue, parked invisible at offset 0.</summary>
     private static GradientStop NewHighlightStop(Color color) => new(
-        Color.FromArgb(
-            0,
-            (byte)(color.R + (255 - color.R) * SheenWhiteness),
-            (byte)(color.G + (255 - color.G) * SheenWhiteness),
-            (byte)(color.B + (255 - color.B) * SheenWhiteness)),
+        BlendTowardWhite(color, SheenWhiteness) with { A = 0 },
         0);
 
     private const double SheenWhiteness = 0.55;
+
+    /// <summary>Sheen strength below this parks the highlight invisible instead of dirtying the gradient.</summary>
+    private const double SheenMinStrength = 0.01;
 
     /// <summary>Highlight stops inside the bar and ring fill gradients; null until <see cref="ApplyRatioDisplayConfig"/> built them.</summary>
     protected GradientStop? BarHighlightStop { get; private set; }
@@ -354,7 +353,7 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
             return;
         }
 
-        if (strength <= 0.01)
+        if (strength <= SheenMinStrength)
         {
             stop.Offset = 0;
             stop.Color = Color.FromArgb(0, stop.Color.R, stop.Color.G, stop.Color.B);

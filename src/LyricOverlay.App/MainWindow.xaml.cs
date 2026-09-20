@@ -51,6 +51,7 @@ public partial class MainWindow : Window
     private readonly List<SpectrumVisual> _spectrumVisuals = new();
     private readonly VolumeMonitor _volumeMonitor;
     private readonly SpectrumMonitor _spectrumMonitor;
+    private TimeSpan _lastDynamicsRenderingTime = TimeSpan.MinValue;
 
     private EditorWindow? _editor;
     private IntPtr _hwnd;
@@ -578,11 +579,9 @@ public partial class MainWindow : Window
     {
         var live = !_editMode && IsVisible;
         var spectrumDemand = live && _spectrumVisuals.Any(visual => visual.Config.Visible);
-        var featuresDemand = live && _visuals.Any(visual => visual.WantsDynamics);
+        var featuresDemand = live && _config.Dynamics.Enabled && _visuals.Any(visual => visual.WantsDynamics);
         _spectrumMonitor.SetDemand(spectrumDemand, featuresDemand);
     }
-
-    private TimeSpan _lastDynamicsRenderingTime = TimeSpan.MinValue;
 
     /// <summary>Seconds since the previous dynamics-advanced frame, clamped like the spectrum fps throttle.</summary>
     private double DynamicsDeltaSeconds(TimeSpan renderingTime)

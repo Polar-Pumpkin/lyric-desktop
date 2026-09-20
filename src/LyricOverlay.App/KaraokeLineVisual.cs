@@ -129,19 +129,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
 
     /// <summary>The completed fill color with the dynamics brightness mixed in (breathing + beat flash).</summary>
     private Color BrightenedCompletedColor()
-    {
-        var t = _dynamicsBrightness;
-        if (t <= 0.001)
-        {
-            return _completedColor;
-        }
-
-        return Color.FromArgb(
-            _completedColor.A,
-            (byte)Math.Min(255, _completedColor.R + (255 - _completedColor.R) * t),
-            (byte)Math.Min(255, _completedColor.G + (255 - _completedColor.G) * t),
-            (byte)Math.Min(255, _completedColor.B + (255 - _completedColor.B) * t));
-    }
+        => _dynamicsBrightness <= 0.001 ? _completedColor : BlendTowardWhite(_completedColor, _dynamicsBrightness);
 
     /// <summary>Audio-reactive extension: the completed fill breathes ±8% in brightness and flashes +12% on beats.</summary>
     protected override void ApplyDynamics(AudioFeatures features, float breath, float pulse, double intensity, double dtSeconds)

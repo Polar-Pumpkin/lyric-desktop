@@ -42,6 +42,17 @@ public abstract class OverlayVisual
     /// <summary>Dynamics channels below this count as at rest: presentation restores once instead of dirtying every frame.</summary>
     private const float DynamicsRestEpsilon = 0.01f;
 
+    // Tuned dynamics gains (at global Intensity 1, channels 0..1): the scale breathing
+    // stays subtle (PRD ±1~2% at the top of the slider range) while the glow riding on
+    // the shadow carrier is more legible.
+    private const double BreathScaleGain = 0.015;
+    private const double PulseScaleGain = 0.04;
+    private const double BreathBlurGain = 12.0;
+    private const double PulseBlurGain = 18.0;
+    private const double BreathOpacityGain = 0.2;
+    private const double PulseOpacityGain = 0.25;
+    private const double GlowMaxOpacity = 0.95;
+
     private readonly Canvas _canvas;
     private readonly Action _onLayoutChanged;
     private UIElement? _content;
@@ -312,7 +323,7 @@ public abstract class OverlayVisual
     /// </summary>
     protected virtual void ApplyDynamics(AudioFeatures features, float breath, float pulse, double intensity, double dtSeconds)
     {
-        var scale = 1.0 + intensity * (0.015 * breath + 0.04 * pulse);
+        var scale = 1.0 + intensity * (BreathScaleGain * breath + PulseScaleGain * pulse);
         if (_dynamicsScale is null)
         {
             _dynamicsScale = new ScaleTransform();
@@ -331,9 +342,9 @@ public abstract class OverlayVisual
                 _content.Effect = shadow;
             }
 
-            shadow.BlurRadius = ShadowBaseBlur + intensity * (12.0 * breath + 18.0 * pulse);
+            shadow.BlurRadius = ShadowBaseBlur + intensity * (BreathBlurGain * breath + PulseBlurGain * pulse);
             shadow.Opacity = Math.Min(
-                ShadowBaseOpacity + intensity * (0.2 * breath + 0.25 * pulse), 0.95);
+                ShadowBaseOpacity + intensity * (BreathOpacityGain * breath + PulseOpacityGain * pulse), GlowMaxOpacity);
         }
     }
 
@@ -865,6 +876,17 @@ public abstract class OverlayVisual
     }
 
     protected static double Clamp(double value, double min, double max) => Math.Min(Math.Max(value, min), max);
+
+    /// <summary>
+    /// Blends a color toward white by <paramref name="t"/> in [0, 1] — the shared shape of
+    /// the dynamics color channels (karaoke completed-fill brightness, progress sheen tint).
+    /// </summary>
+    protected static Color BlendTowardWhite(Color color, double t)
+        => Color.FromArgb(
+            color.A,
+            (byte)Math.Min(255, color.R + (255 - color.R) * t),
+            (byte)Math.Min(255, color.G + (255 - color.G) * t),
+            (byte)Math.Min(255, color.B + (255 - color.B) * t));
 
     private readonly List<Border> _resizeHandles = new();
 

@@ -21,8 +21,11 @@ namespace LyricOverlay.App;
 /// </summary>
 public sealed class ProgressVisual : RatioDisplayVisualBase<ProgressConfig>
 {
-    /// <summary>Sheen glide speed at silence, in phase radians per second at intensity 1; beats push it along.</summary>
-    private const double SheenBaseSpeed = 0.25;
+    /// <summary>Sheen glide speed at silence, in phase radians per second at intensity 1; bass and beats push it along.</summary>
+    private const double SheenBaseSpeed = 0.1;
+
+    /// <summary>Extra glide speed per unit of bass energy — the displacement-amplitude channel.</summary>
+    private const double SheenBassSpeed = 3.0;
 
     private const double SheenBeatSpeed = 1.5;
 
@@ -72,11 +75,13 @@ public sealed class ProgressVisual : RatioDisplayVisualBase<ProgressConfig>
         ApplyRatioDisplayConfig();
     }
 
-    /// <summary>Audio-reactive extension: the gradient sheen glides (beat-boosted) with bass-driven brightness.</summary>
+    /// <summary>Audio-reactive extension: the sheen's travel speed follows bass energy (its displacement over time
+    /// is proportional to it, per the PRD), beats push it along, and its brightness tracks bass as well.</summary>
     protected override void ApplyDynamics(AudioFeatures features, float breath, float pulse, double intensity, double dtSeconds)
     {
         base.ApplyDynamics(features, breath, pulse, intensity, dtSeconds);
-        _sheenPhase = (_sheenPhase + dtSeconds * intensity * (SheenBaseSpeed + SheenBeatSpeed * pulse)) % (2 * Math.PI);
+        var speed = intensity * (SheenBaseSpeed + SheenBassSpeed * features.Bass + SheenBeatSpeed * pulse);
+        _sheenPhase = (_sheenPhase + dtSeconds * speed) % (2 * Math.PI);
         var position = (Math.Sin(_sheenPhase) + 1.0) / 2.0;
         var strength = Math.Clamp(intensity * Math.Clamp(features.Bass / SheenBassFullScale, 0f, 1f), 0.0, 1.0);
         ApplySheen(position, strength);

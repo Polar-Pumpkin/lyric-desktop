@@ -22,6 +22,7 @@ public sealed class AudioFeaturesExtractor
     /// <summary>Minimum spacing between two beats.</summary>
     public const long BeatRefractoryMs = 150;
 
+    /// <summary>Bounds of the bass band the features and the beat detector watch, in Hz.</summary>
     public const float MinFrequency = 20f;
     public const float MaxFrequency = 160f;
 

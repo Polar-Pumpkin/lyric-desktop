@@ -35,14 +35,14 @@ Status: `ready-for-agent`
 - `Audio/AudioFeatures`：不可变快照 `{ float Level; float Bass; bool Beat; long TimestampMs }`——Level 全带归一电平（0~1）、Bass 20~160 Hz 频带能量（0~1）、Beat 本帧是否 bass onset。
 - `Audio/AudioFeaturesExtractor`：从既有 `SpectrumFrame`（dB 幅值谱）推导，复用 FFT 输出；onset 判定 = Bass 超过其短期均值 ×1.4 且高于绝对下限，不应期 150 ms。
 - **编排复用**：不新建管线。在 `SpectrumMonitor` 的帧分发路径上挂特征提取；**需求计数合并**——可见的频谱实例或任何「参与动效」的元素（DynamicsMode ≠ Off 且 Visible）任一存在即采集，需求归零即停止（先例：频谱/音量门控节奏）。
-- `Audio/DynamicsEnvelope`（纯函数，假钟可测）：输入特征 + dt + 配置权重 → 输出 breath/pulse 两个标量。breath = Level 约 400 ms 低通；pulse = onset 即时置 1、约 150 ms 指数回落；信号静默（monitor inactive）时包络目标 0，约 1 s 一阶缓回（共识：缓回静止）。全部按 dt 归一、帧率无关。
+- `Audio/DynamicsEnvelope`（纯函数，假钟可测）：输入特征 + dt + 配置权重 → 输出 breath/pulse 两个标量。breath = Level 经 **2× 调优增益**（典型混音下呼吸可见）后钳制 0~1、约 400 ms 低通；pulse = onset 即时置 1、约 150 ms 指数回落；信号静默（monitor inactive）时包络目标 0，约 1 s 缓回（共识：缓回静止）。全部按 dt 归一、帧率无关。
 
 ### 渲染（App 层）
 
 - `OverlayVisual` 增加动效钩子：持有 `DynamicsEnvelope`，`UpdateFrame` 中计算后走虚方法 `ApplyDynamics(float breath, float pulse)`；**默认实现 = 辉光 + 缩放**，子类可 override 追加色彩（KaraokeLine、Progress）。
 - **辉光**：以现有全局阴影为载体叠加——`DropShadowEffect.BlurRadius/Opacity` 在全局阴影基准上呼吸（满强度约 +12 px 模糊，脉冲再闪 +18 px）；不新增「凭空发光」，全局阴影未启用的元素只走缩放通道。
 - **缩放**：`RenderTransform` 以元素中心为原点，scale = 1 + Intensity·(BreathWeight·breath·0.015 + PulseWeight·pulse·0.04)。
-- **色彩流动**：KaraokeLine 已唱色 HSL 亮度呼吸 ±8%、脉冲瞬间 +12% 提亮 150 ms 回落（色相不动）；Progress 渐变沿条长方向缓慢平移，幅度 ∝ 低频能量 × Intensity。其余元素不变色；封面只参与辉光/缩放。
+- **色彩流动**：KaraokeLine 已唱色 HSL 亮度呼吸 ±8%、脉冲瞬间 +12% 提亮 150 ms 回落（色相不动）；Progress 渐变上叠加一道流光——流速随低频能量加速（位移幅度 ∝ 低频能量 × Intensity）、亮度同样随低频缩放，节拍推动加速。其余元素不变色；封面只参与辉光/缩放。
 - **性能**：breath 与 pulse 均低于 0.01 时跳过脏化（不重绘静止画面）；`DropShadowEffect`/`Transform` 对象复用、不在帧内重建；特征提取已在采集 hop 率（≈94 Hz）完成，UI 每帧只做插值。
 
 ### 配置（Core 层）

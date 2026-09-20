@@ -217,7 +217,6 @@ public partial class EditorWindow : Window
     private void LoadGlobalSettings()
     {
         var config = _host.Config;
-        config.Dynamics ??= new DynamicsConfig();
         _loadingSettings = true;
         GlobalTranslationCheck.IsChecked = config.ShowTranslation;
         GlobalShadowCheck.IsChecked = config.ShowElementShadow;
