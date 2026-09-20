@@ -22,8 +22,8 @@ public sealed class DynamicsEnvelope
     /// <summary>Gain on the raw level before it becomes the breath target, so typical mixes breathe visibly.</summary>
     public const float LevelGain = 2.0f;
 
-    private readonly double _breathWeight;
-    private readonly double _pulseWeight;
+    private double _breathWeight;
+    private double _pulseWeight;
     private float _breath;
     private float _pulse;
 
@@ -32,6 +32,12 @@ public sealed class DynamicsEnvelope
         _breathWeight = Math.Clamp(breathWeight, 0.0, 1.0);
         _pulseWeight = Math.Clamp(pulseWeight, 0.0, 1.0);
     }
+
+    /// <summary>Weight of the breath channel; settable so live config edits take effect without rebuilding.</summary>
+    public double BreathWeight { get => _breathWeight; set => _breathWeight = Math.Clamp(value, 0.0, 1.0); }
+
+    /// <summary>Weight of the pulse channel; settable so live config edits take effect without rebuilding.</summary>
+    public double PulseWeight { get => _pulseWeight; set => _pulseWeight = Math.Clamp(value, 0.0, 1.0); }
 
     /// <summary>
     /// Advances both channels by <paramref name="dtSeconds"/> and returns the weighted

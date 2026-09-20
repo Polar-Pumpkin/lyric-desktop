@@ -79,7 +79,6 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
         }
         else
         {
-            _monitor.Update();
             var frame = _monitor.Frame;
             Root.Visibility = Config.Visible && frame is not null
                 ? Visibility.Visible

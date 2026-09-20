@@ -5,7 +5,9 @@ using System.Windows.Media;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using LyricOverlay.Core;
+using LyricOverlay.Core.Audio;
 using LyricOverlay.Core.Configuration;
+using LyricOverlay.Core.Spectrum;
 
 namespace LyricOverlay.App;
 
@@ -32,6 +34,13 @@ public abstract class OverlayVisual
 
     /// <summary>Shared drop shadow cast by every element's content while the global setting is on.</summary>
     private static readonly DropShadowEffect ContentShadow = CreateContentShadow();
+
+    private const double ShadowBaseBlur = 6;
+    private const double ShadowBaseOpacity = 0.6;
+    private const double ShadowDepth = 1;
+
+    /// <summary>Dynamics channels below this count as at rest: presentation restores once instead of dirtying every frame.</summary>
+    private const float DynamicsRestEpsilon = 0.01f;
 
     private readonly Canvas _canvas;
     private readonly Action _onLayoutChanged;
@@ -206,7 +215,9 @@ public abstract class OverlayVisual
     {
         if (_content is not null)
         {
-            _content.Effect = GlobalShowShadow ? ContentShadow : null;
+            _content.Effect = !GlobalShowShadow ? null
+                : _dynamicsPresenting ? EnsureDynamicsShadow()
+                : ContentShadow;
         }
     }
 
@@ -215,12 +226,145 @@ public abstract class OverlayVisual
         var shadow = new DropShadowEffect
         {
             Color = Colors.Black,
-            BlurRadius = 6,
-            ShadowDepth = 1,
-            Opacity = 0.6,
+            BlurRadius = ShadowBaseBlur,
+            ShadowDepth = ShadowDepth,
+            Opacity = ShadowBaseOpacity,
         };
         shadow.Freeze();
         return shadow;
+    }
+
+    // ------------------------------------------------------------------
+    // Audio-reactive dynamics (breath + pulse)
+    // ------------------------------------------------------------------
+
+    private DynamicsEnvelope? _dynamicsEnvelope;
+    private SpectrumMonitor? _dynamicsMonitor;
+    private Func<DynamicsConfig>? _dynamicsSettings;
+    private ScaleTransform? _dynamicsScale;
+    private DropShadowEffect? _dynamicsShadow;
+    private double _dynamicsIntensity = 1.0;
+    private bool _dynamicsPresenting;
+
+    /// <summary>Whether this element currently subscribes to the audio features (drives capture demand).</summary>
+    public bool WantsDynamics => Config.DynamicsMode != DynamicsMode.Off && Root.Visibility == Visibility.Visible;
+
+    /// <summary>Wires the shared audio pipeline and the global dynamics settings; called by the host on registration.</summary>
+    public void AttachDynamics(SpectrumMonitor monitor, Func<DynamicsConfig> settings)
+    {
+        _dynamicsMonitor = monitor;
+        _dynamicsSettings = settings;
+        _dynamicsEnvelope = new DynamicsEnvelope(settings().BreathWeight, settings().PulseWeight);
+    }
+
+    /// <summary>
+    /// Per-frame dynamics driver: advances the breath/pulse envelope and applies the
+    /// presentation while the element participates (global on, mode not off, live mode,
+    /// visible). Anything else — pause, silence, edit mode, opt-out — feeds the envelope
+    /// idle so the presentation eases back to the rest pose and stops dirtying frames.
+    /// </summary>
+    public void UpdateDynamics(double dtSeconds)
+    {
+        if (_dynamicsMonitor is null || _dynamicsSettings is null || _dynamicsEnvelope is null)
+        {
+            return;
+        }
+
+        var settings = _dynamicsSettings();
+        _dynamicsEnvelope.BreathWeight = settings.BreathWeight;
+        _dynamicsEnvelope.PulseWeight = settings.PulseWeight;
+
+        var engaged = settings.Enabled
+            && Config.DynamicsMode != DynamicsMode.Off
+            && !EditModeActive
+            && Root.Visibility == Visibility.Visible;
+
+        var features = engaged ? _dynamicsMonitor.Features ?? AudioFeatures.Idle : AudioFeatures.Idle;
+        var (breath, pulse) = _dynamicsEnvelope.Update(features, dtSeconds);
+        if (breath > DynamicsRestEpsilon || pulse > DynamicsRestEpsilon)
+        {
+            if (engaged)
+            {
+                var intensity = Math.Clamp(settings.Intensity, DynamicsConfig.MinIntensity, DynamicsConfig.MaxIntensity);
+                if (Config.DynamicsMode == DynamicsMode.Custom)
+                {
+                    intensity *= Math.Clamp(Config.DynamicsIntensity, 0.0, DynamicsConfig.MaxIntensity);
+                }
+
+                _dynamicsIntensity = intensity;
+            }
+
+            _dynamicsPresenting = true;
+            ApplyDynamics(breath, pulse, _dynamicsIntensity, dtSeconds);
+        }
+        else if (_dynamicsPresenting)
+        {
+            _dynamicsPresenting = false;
+            RestoreDynamicsRest();
+        }
+    }
+
+    /// <summary>
+    /// The audio-reactive presentation. The base applies the two shared channels — glow
+    /// riding on the global shadow carrier (no invented glow when shadows are off) and a
+    /// center-anchored scale pop — and subclasses may extend (color flow).
+    /// </summary>
+    protected virtual void ApplyDynamics(float breath, float pulse, double intensity, double dtSeconds)
+    {
+        var scale = 1.0 + intensity * (0.015 * breath + 0.04 * pulse);
+        if (_dynamicsScale is null)
+        {
+            _dynamicsScale = new ScaleTransform();
+            Root.RenderTransformOrigin = new Point(0.5, 0.5);
+            Root.RenderTransform = _dynamicsScale;
+        }
+
+        _dynamicsScale.ScaleX = scale;
+        _dynamicsScale.ScaleY = scale;
+
+        if (GlobalShowShadow)
+        {
+            var shadow = EnsureDynamicsShadow();
+            if (_content is not null && !ReferenceEquals(_content.Effect, shadow))
+            {
+                _content.Effect = shadow;
+            }
+
+            shadow.BlurRadius = ShadowBaseBlur + intensity * (12.0 * breath + 18.0 * pulse);
+            shadow.Opacity = Math.Min(
+                ShadowBaseOpacity + intensity * (0.2 * breath + 0.25 * pulse), 0.95);
+        }
+    }
+
+    private DropShadowEffect EnsureDynamicsShadow()
+        => _dynamicsShadow ??= new DropShadowEffect
+        {
+            Color = Colors.Black,
+            BlurRadius = ShadowBaseBlur,
+            ShadowDepth = ShadowDepth,
+            Opacity = ShadowBaseOpacity,
+        };
+
+    /// <summary>Returns every dynamics-driven property to its rest pose once the channels have settled.</summary>
+    private void RestoreDynamicsRest()
+    {
+        if (_dynamicsScale is not null)
+        {
+            _dynamicsScale.ScaleX = 1.0;
+            _dynamicsScale.ScaleY = 1.0;
+        }
+
+        if (_content is not null && ReferenceEquals(_content.Effect, _dynamicsShadow))
+        {
+            _content.Effect = GlobalShowShadow ? ContentShadow : null;
+        }
+
+        OnDynamicsRest();
+    }
+
+    /// <summary>Hook for subclasses to clear presentation state that outlives a frame (e.g. color boosts).</summary>
+    protected virtual void OnDynamicsRest()
+    {
     }
 
     /// <summary>

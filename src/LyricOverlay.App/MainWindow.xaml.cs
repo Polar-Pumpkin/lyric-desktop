@@ -410,6 +410,7 @@ public partial class MainWindow : Window
         visual.EditGestureEnded += OnVisualGestureEnded;
         visual.Root.PreviewMouseLeftButtonDown += Visual_PreviewMouseLeftButtonDown;
         visual.Root.ContextMenu = BuildElementContextMenu(visual);
+        visual.AttachDynamics(_spectrumMonitor, () => _config.Dynamics);
         ApplyZOrder();
         if (visual is TitleArtistVisual titleArtist)
         {
@@ -496,10 +497,20 @@ public partial class MainWindow : Window
 
     private void OnFrameRendering(object? sender, EventArgs e)
     {
-        // Demand first: starts the shared capture when a visible spectrum element needs
-        // it (never in edit mode — that runs samples), stops it when the last one goes.
+        // Demand first: starts the shared capture when a visible spectrum element or any
+        // dynamics subscriber needs it (never in edit mode), stops it when the last goes.
         UpdateSpectrumDemand();
+        _spectrumMonitor.Update();
         var renderingTime = e is RenderingEventArgs rendering ? rendering.RenderingTime : TimeSpan.Zero;
+
+        // Dynamics before the per-type hooks: they read the presentation state it sets
+        // (e.g. the karaoke fill brightness).
+        var dynamicsDt = DynamicsDeltaSeconds(renderingTime);
+        foreach (var visual in _visuals)
+        {
+            visual.UpdateDynamics(dynamicsDt);
+        }
+
         foreach (var visual in _spectrumVisuals)
         {
             visual.UpdateFrame(renderingTime);
@@ -559,14 +570,32 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// The spectrum capture runs only while the overlay shows at least one visible
-    /// spectrum element outside edit mode (power first): with no demand the shared
-    /// source stops and its device is released.
+    /// The shared audio capture runs only while the overlay shows at least one visible
+    /// spectrum element or one dynamics subscriber outside edit mode (power first): with
+    /// no demand the shared source stops and its device is released.
     /// </summary>
     private void UpdateSpectrumDemand()
     {
-        var demand = !_editMode && IsVisible && _spectrumVisuals.Any(visual => visual.Config.Visible);
-        _spectrumMonitor.SetDemand(demand);
+        var live = !_editMode && IsVisible;
+        var spectrumDemand = live && _spectrumVisuals.Any(visual => visual.Config.Visible);
+        var featuresDemand = live && _visuals.Any(visual => visual.WantsDynamics);
+        _spectrumMonitor.SetDemand(spectrumDemand, featuresDemand);
+    }
+
+    private TimeSpan _lastDynamicsRenderingTime = TimeSpan.MinValue;
+
+    /// <summary>Seconds since the previous dynamics-advanced frame, clamped like the spectrum fps throttle.</summary>
+    private double DynamicsDeltaSeconds(TimeSpan renderingTime)
+    {
+        if (_lastDynamicsRenderingTime == TimeSpan.MinValue)
+        {
+            _lastDynamicsRenderingTime = renderingTime;
+            return 1.0 / 60;
+        }
+
+        var elapsed = (renderingTime - _lastDynamicsRenderingTime).TotalSeconds;
+        _lastDynamicsRenderingTime = renderingTime;
+        return Math.Clamp(elapsed, 0, 0.5);
     }
 
     private async void StartPolling()

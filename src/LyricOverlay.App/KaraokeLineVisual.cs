@@ -37,6 +37,9 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
     private double _transitionOpacity = 1.0;
     private double _transitionOffset;
 
+    /// <summary>Audio-reactive brightness boost on the completed fill; 0 at rest (see ApplyDynamics).</summary>
+    private double _dynamicsBrightness;
+
     public KaraokeLineVisual(KaraokeLineConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
@@ -111,7 +114,7 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
         for (var i = 0; i < _stops.Length; i++)
         {
             _stops[i].Offset = layout[i].Offset;
-            _stops[i].Color = layout[i].Completed ? _completedColor : _remainingColor;
+            _stops[i].Color = layout[i].Completed ? BrightenedCompletedColor() : _remainingColor;
         }
 
         if (_translationText.Text != (line.Translation ?? ""))
@@ -122,6 +125,31 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
         RefreshTranslationVisibility();
         UpdateTransition();
     }
+
+    /// <summary>The completed fill color with the dynamics brightness mixed in (breathing + beat flash).</summary>
+    private Color BrightenedCompletedColor()
+    {
+        var t = _dynamicsBrightness;
+        if (t <= 0.001)
+        {
+            return _completedColor;
+        }
+
+        return Color.FromArgb(
+            _completedColor.A,
+            (byte)Math.Min(255, _completedColor.R + (255 - _completedColor.R) * t),
+            (byte)Math.Min(255, _completedColor.G + (255 - _completedColor.G) * t),
+            (byte)Math.Min(255, _completedColor.B + (255 - _completedColor.B) * t));
+    }
+
+    /// <summary>Audio-reactive extension: the completed fill breathes ±8% in brightness and flashes +12% on beats.</summary>
+    protected override void ApplyDynamics(float breath, float pulse, double intensity, double dtSeconds)
+    {
+        base.ApplyDynamics(breath, pulse, intensity, dtSeconds);
+        _dynamicsBrightness = Math.Min(0.6, intensity * (0.08 * breath + 0.12 * pulse));
+    }
+
+    protected override void OnDynamicsRest() => _dynamicsBrightness = 0.0;
 
     public override void ApplyConfig()
     {
