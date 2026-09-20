@@ -52,3 +52,15 @@ Status: `ready-for-agent`
 - 编辑面板「位置与大小」区新增「尺寸预设」下拉，条目按所选元素支持情况动态填充（进度/音量随条形↔环形样式切换刷新），应用后复位为空可重复选；无支持预设的类型整行隐藏。
 
 **回归接缝**：`ElementSizePolicyTests`（14 项）：各类型映射、AutoFill 条宽下限、上限钳制、不支持组合 no-op、封面保持正方形。475 项测试全绿。
+
+### QA（2026-09-20）：缩放手柄 4 角 → 周围一圈 8 柄
+
+**需求**：编辑模式下除了四角，还能直接拖元素边中点调宽度/高度。
+
+**实现**：
+
+- `ResizeCorner` 更名 `ResizeHandle` 并新增 `Top/Bottom/Left/Right` 四个边中点成员；App 层 `CreateResizeHandle` 生成 8 个手柄（边缘居中摆放，上下 SizeNS、左右 SizeWE 光标），`ContinueResize` 按手柄映射单/双轴 delta（左/上手柄符号取反保持「正 delta = 变大」）。
+- 边手柄的单轴语义由策略层兜底：`ApplyResize` 入口对边手柄把被动轴 delta 归零，契约不自赖调用方。环形样式的 Top/Bottom 手柄直径改走 `deltaHeight`（原实现只读 `deltaWidth`，垂直手柄对环会失效）。
+- 对齐锚定类型（卡拉OK/标题+作者）：左右边手柄沿用锚点补偿几何（居中对齐拖一侧边宽出 2×delta、锚点不动），上下手柄只缩放字号。
+
+**回归接缝**：`ElementResizePolicyTests` +5（封面左/上边单轴、频谱下边、环形上边直径、卡拉OK下边字号）；`ResizeGestureProtocolTests` +3（右边柄 60 事件宽度追踪、下边柄高度追踪、居中锚定右边柄 2×delta）。483 项测试全绿。

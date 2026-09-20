@@ -66,7 +66,7 @@ public abstract class OverlayVisual
 
     private bool _resizing;
     private Point _resizeStart;
-    private ResizeCorner _resizeCorner;
+    private ResizeHandle _resizeHandle;
     private ElementResizeGesture? _resizeGesture;
 
     protected OverlayVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
@@ -771,13 +771,15 @@ public abstract class OverlayVisual
         };
         Root.Children.Add(GhostBox);
         Root.Children.Add(SelectionBox);
-        foreach (var corner in new[]
+        foreach (var handle in new[]
                  {
-                     ResizeCorner.TopLeft, ResizeCorner.TopRight,
-                     ResizeCorner.BottomLeft, ResizeCorner.BottomRight,
+                     ResizeHandle.TopLeft, ResizeHandle.TopRight,
+                     ResizeHandle.BottomLeft, ResizeHandle.BottomRight,
+                     ResizeHandle.Top, ResizeHandle.Bottom,
+                     ResizeHandle.Left, ResizeHandle.Right,
                  })
         {
-            Root.Children.Add(CreateResizeHandle(corner));
+            Root.Children.Add(CreateResizeHandle(handle));
         }
 
         Root.MouseLeftButtonDown += (_, e) => BeginDrag(e);
@@ -787,9 +789,9 @@ public abstract class OverlayVisual
         Root.MouseLeftButtonUp += (_, _) => EndResize();
     }
 
-    private Border CreateResizeHandle(ResizeCorner corner)
+    private Border CreateResizeHandle(ResizeHandle handle)
     {
-        var handle = new Border
+        var grip = new Border
         {
             Width = ResizeHandleSize,
             Height = ResizeHandleSize,
@@ -798,45 +800,40 @@ public abstract class OverlayVisual
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(2),
             Margin = new Thickness(-ResizeHandleSize / 2),
-            Cursor = corner is ResizeCorner.TopLeft or ResizeCorner.BottomRight
-                ? Cursors.SizeNWSE
-                : Cursors.SizeNESW,
+            Cursor = handle switch
+            {
+                ResizeHandle.TopLeft or ResizeHandle.BottomRight => Cursors.SizeNWSE,
+                ResizeHandle.TopRight or ResizeHandle.BottomLeft => Cursors.SizeNESW,
+                ResizeHandle.Top or ResizeHandle.Bottom => Cursors.SizeNS,
+                _ => Cursors.SizeWE,
+            },
             Visibility = Visibility.Collapsed,
         };
-        switch (corner)
-        {
-            case ResizeCorner.TopLeft:
-                handle.HorizontalAlignment = HorizontalAlignment.Left;
-                handle.VerticalAlignment = VerticalAlignment.Top;
-                break;
-            case ResizeCorner.TopRight:
-                handle.HorizontalAlignment = HorizontalAlignment.Right;
-                handle.VerticalAlignment = VerticalAlignment.Top;
-                break;
-            case ResizeCorner.BottomLeft:
-                handle.HorizontalAlignment = HorizontalAlignment.Left;
-                handle.VerticalAlignment = VerticalAlignment.Bottom;
-                break;
-            case ResizeCorner.BottomRight:
-                handle.HorizontalAlignment = HorizontalAlignment.Right;
-                handle.VerticalAlignment = VerticalAlignment.Bottom;
-                break;
-        }
+        grip.HorizontalAlignment = handle is ResizeHandle.TopLeft or ResizeHandle.BottomLeft or ResizeHandle.Left
+            ? HorizontalAlignment.Left
+            : handle is ResizeHandle.TopRight or ResizeHandle.BottomRight or ResizeHandle.Right
+                ? HorizontalAlignment.Right
+                : HorizontalAlignment.Center;
+        grip.VerticalAlignment = handle is ResizeHandle.TopLeft or ResizeHandle.TopRight or ResizeHandle.Top
+            ? VerticalAlignment.Top
+            : handle is ResizeHandle.BottomLeft or ResizeHandle.BottomRight or ResizeHandle.Bottom
+                ? VerticalAlignment.Bottom
+                : VerticalAlignment.Center;
 
-        handle.MouseLeftButtonDown += (_, e) => BeginResize(corner, e);
-        _resizeHandles.Add(handle);
-        return handle;
+        grip.MouseLeftButtonDown += (_, e) => BeginResize(handle, e);
+        _resizeHandles.Add(grip);
+        return grip;
     }
 
-    private void BeginResize(ResizeCorner corner, MouseButtonEventArgs e)
+    private void BeginResize(ResizeHandle handle, MouseButtonEventArgs e)
     {
         e.Handled = true;
         _resizing = true;
-        _resizeCorner = corner;
+        _resizeHandle = handle;
         _resizeStart = e.GetPosition(_canvas);
         _resizeGesture = new ElementResizeGesture();
         _resizeGesture.Start(
-            Config, corner, PositionAnchorsToAlignment, AnchorFraction,
+            Config, handle, PositionAnchorsToAlignment, AnchorFraction,
             Config.X, Config.Y, Root.ActualHeight, Root.ActualWidth);
         EditGestureStarted?.Invoke(this, EventArgs.Empty);
         Root.CaptureMouse();
@@ -852,12 +849,18 @@ public abstract class OverlayVisual
         var current = e.GetPosition(_canvas);
         var dx = current.X - _resizeStart.X;
         var dy = current.Y - _resizeStart.Y;
-        var (dw, dh) = _resizeCorner switch
+        // Flipped signs on the left/top grips keep "positive delta = the element grows".
+        // Edge grips carry zero on their passive axis, so they resize one dimension only.
+        var (dw, dh) = _resizeHandle switch
         {
-            ResizeCorner.BottomRight => (dx, dy),
-            ResizeCorner.BottomLeft => (-dx, dy),
-            ResizeCorner.TopRight => (dx, -dy),
-            _ => (-dx, -dy),
+            ResizeHandle.BottomRight => (dx, dy),
+            ResizeHandle.BottomLeft => (-dx, dy),
+            ResizeHandle.TopRight => (dx, -dy),
+            ResizeHandle.TopLeft => (-dx, -dy),
+            ResizeHandle.Right => (dx, 0),
+            ResizeHandle.Left => (-dx, 0),
+            ResizeHandle.Top => (0, -dy),
+            _ => (0, dy),
         };
 
         var (x, y) = _resizeGesture.Update(Config, dw, dh);

@@ -85,6 +85,13 @@
                             </ComboBox>
                         </DockPanel>
 
+                        <DockPanel x:Name="SizePresetRow" Margin="0,8,0,0" Visibility="Collapsed">
+                            <TextBlock Text="尺寸预设" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                       ToolTip="一键把元素拉伸到铺满画布的某个方向" />
+                            <ComboBox x:Name="SizePresetCombo" HorizontalAlignment="Stretch"
+                                      SelectionChanged="SizePresetCombo_SelectionChanged" />
+                        </DockPanel>
+
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <TextBlock Text="显示" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
                             <CheckBox x:Name="VisibleCheck" VerticalAlignment="Center"

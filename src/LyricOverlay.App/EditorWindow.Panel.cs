@@ -506,6 +506,7 @@ public partial class EditorWindow
         }
 
         SyncCoordinateBox();
+        SyncSizePresetPanel();
         _loadingPanel = false;
     }
 
@@ -676,6 +677,43 @@ public partial class EditorWindow
         CommitSelectedConfig(selected => selected.ApplyPresetPosition(preset), "preset");
     }
 
+    private void SizePresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingPanel || SizePresetCombo.SelectedItem is not ComboBoxItem { Tag: ElementSizePreset preset })
+        {
+            return;
+        }
+
+        SizePresetCombo.SelectedIndex = -1;
+        if (CommitSelectedConfig(selected => selected.ApplySizePreset(preset), "size-preset"))
+        {
+            SyncCoordinateBox();
+        }
+    }
+
+    /// <summary>Refills the size-preset combo with the presets the selected element
+    /// supports (progress/volume support depends on the bar/ring style); the whole row
+    /// hides for types with nothing to fill.</summary>
+    private void SyncSizePresetPanel()
+    {
+        var presets = _host.Selected is null
+            ? Array.Empty<ElementSizePreset>()
+            : ElementSizePolicy.SupportedPresets(_host.Selected.Config);
+        SizePresetRow.Visibility = presets.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SizePresetCombo.Items.Clear();
+        foreach (var preset in presets)
+        {
+            SizePresetCombo.Items.Add(new ComboBoxItem { Content = SizePresetLabel(preset), Tag = preset });
+        }
+    }
+
+    private static string SizePresetLabel(ElementSizePreset preset) => preset switch
+    {
+        ElementSizePreset.FillHorizontal => "横向填充",
+        ElementSizePreset.FillVertical => "纵向填充",
+        _ => "铺满",
+    };
+
     private void OnFontColorCommitted(object? sender, EventArgs e)
         => CommitSelectedConfig<TextElementConfig>(config => config.FontColor = FontColorField.Text, "font-color");
 
@@ -828,6 +866,7 @@ public partial class EditorWindow
     {
         ProgressBarGroup.Visibility = style is RatioDisplayStyle.Bar or RatioDisplayStyle.Wavy ? Visibility.Visible : Visibility.Collapsed;
         ProgressRingGroup.Visibility = style == RatioDisplayStyle.Ring ? Visibility.Visible : Visibility.Collapsed;
+        SyncSizePresetPanel();
     }
 
     /// <summary>Syncs the four time-piece rows from the config; the center anchor is only
@@ -899,6 +938,7 @@ public partial class EditorWindow
     {
         VolumeBarGroup.Visibility = style is RatioDisplayStyle.Bar or RatioDisplayStyle.Wavy ? Visibility.Visible : Visibility.Collapsed;
         VolumeRingGroup.Visibility = style == RatioDisplayStyle.Ring ? Visibility.Visible : Visibility.Collapsed;
+        SyncSizePresetPanel();
     }
 
     /// <summary>Syncs the two volume piece rows from the config; the center anchor is only

@@ -1,21 +1,29 @@
 namespace LyricOverlay.Core.Configuration;
 
-/// <summary>Which corner of an element's selection box is being dragged.</summary>
-public enum ResizeCorner
+/// <summary>
+/// Which of an element's eight resize grips is being dragged: the four corners plus the
+/// midpoint of each edge. Edge grips feed a delta on one axis only (Top/Bottom resize
+/// height, Left/Right resize width).
+/// </summary>
+public enum ResizeHandle
 {
     TopLeft,
     TopRight,
     BottomLeft,
     BottomRight,
+    Top,
+    Bottom,
+    Left,
+    Right,
 }
 
 /// <summary>
-/// Pure resize semantics for drag-resizing an element via its corner handles: maps a
-/// signed size delta to the type-appropriate config fields and clamps them to the same
-/// ranges as the edit-panel sliders (the sliders bind to these constants). Text elements
-/// scale their font size with the height delta; lyrics/karaoke also widen their region
-/// with the width delta. Returns how far the element's top-left must move so left/top
-/// corners stay anchored under the pointer.
+/// Pure resize semantics for drag-resizing an element via its selection-box grips (four
+/// corners, four edge midpoints): maps a signed size delta to the type-appropriate
+/// config fields and clamps them to the same ranges as the edit-panel sliders (the
+/// sliders bind to these constants). Text elements scale their font size with the height
+/// delta; lyrics/karaoke also widen their region with the width delta. Returns how far
+/// the element's top-left must move so left/top grips stay anchored under the pointer.
 /// </summary>
 public static class ElementResizePolicy
 {
@@ -88,21 +96,22 @@ public static class ElementResizePolicy
     /// </summary>
     public static (double ShiftX, double ShiftY) ApplyResize(
         ElementConfig config,
-        ResizeCorner corner,
+        ResizeHandle handle,
         double deltaWidth,
         double deltaHeight,
         double referenceHeight,
         double referenceWidth = 0)
-        => ApplyResize(config, config, corner, deltaWidth, deltaHeight, referenceHeight, referenceWidth);
+        => ApplyResize(config, config, handle, deltaWidth, deltaHeight, referenceHeight, referenceWidth);
 
     /// <summary>
-    /// Applies a corner drag of <paramref name="deltaWidth"/>/<paramref name="deltaHeight"/>
-    /// (signed, accumulated from the drag start, corner already applied), reading the
-    /// size baselines from the frozen <paramref name="baseline"/> snapshot and writing
-    /// the resized values into <paramref name="target"/>. Both must be the same concrete
-    /// config type; <paramref name="baseline"/> is left untouched. Because the result is
-    /// a pure function of the cumulative delta, repeated calls with the same delta are
-    /// idempotent — this is what keeps the dragged corner under the pointer across the
+    /// Applies a grip drag of <paramref name="deltaWidth"/>/<paramref name="deltaHeight"/>
+    /// (signed, accumulated from the drag start, grip already applied — edge grips are
+    /// single-axis and their passive delta is ignored), reading the size baselines from
+    /// the frozen <paramref name="baseline"/> snapshot and writing the resized values
+    /// into <paramref name="target"/>. Both must be the same concrete config type;
+    /// <paramref name="baseline"/> is left untouched. Because the result is a pure
+    /// function of the cumulative delta, repeated calls with the same delta are
+    /// idempotent — this is what keeps the dragged grip under the pointer across the
     /// many mouse-move events of one drag. <paramref name="referenceHeight"/> is the
     /// element's rendered height when the drag started, used to scale font sizes
     /// proportionally; <paramref name="referenceWidth"/> is the rendered width at drag
@@ -113,14 +122,28 @@ public static class ElementResizePolicy
     public static (double ShiftX, double ShiftY) ApplyResize(
         ElementConfig baseline,
         ElementConfig target,
-        ResizeCorner corner,
+        ResizeHandle handle,
         double deltaWidth,
         double deltaHeight,
         double referenceHeight,
         double referenceWidth = 0)
     {
-        var isLeft = corner is ResizeCorner.TopLeft or ResizeCorner.BottomLeft;
-        var isTop = corner is ResizeCorner.TopLeft or ResizeCorner.TopRight;
+        var isLeft = handle is ResizeHandle.TopLeft or ResizeHandle.BottomLeft or ResizeHandle.Left;
+        var isTop = handle is ResizeHandle.TopLeft or ResizeHandle.TopRight or ResizeHandle.Top;
+        // Edge grips are strictly single-axis: zero the passive delta here so the
+        // policy — not each caller — owns that contract.
+        switch (handle)
+        {
+            case ResizeHandle.Left or ResizeHandle.Right:
+                deltaHeight = 0;
+                break;
+            case ResizeHandle.Top or ResizeHandle.Bottom:
+                deltaWidth = 0;
+                break;
+        }
+
+        // Vertical grips resize the ring's diameter through the height axis.
+        var diameterDelta = handle is ResizeHandle.Top or ResizeHandle.Bottom ? deltaHeight : deltaWidth;
 
         switch (target)
         {
@@ -158,7 +181,7 @@ public static class ElementResizePolicy
             case RatioDisplayConfig ratio when ratio.Style == RatioDisplayStyle.Ring:
             {
                 var baselineDiameter = ((RatioDisplayConfig)baseline).RingDiameter;
-                var diameter = MathUtils.Clamp(baselineDiameter + deltaWidth, MinRingDiameter, MaxRingDiameter);
+                var diameter = MathUtils.Clamp(baselineDiameter + diameterDelta, MinRingDiameter, MaxRingDiameter);
                 ratio.RingDiameter = diameter;
                 return (isLeft ? baselineDiameter - diameter : 0, isTop ? baselineDiameter - diameter : 0);
             }
