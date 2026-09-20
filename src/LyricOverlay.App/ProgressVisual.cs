@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using LyricOverlay.Core.Audio;
 using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Playback;
 
@@ -12,9 +13,24 @@ namespace LyricOverlay.App;
 /// <see cref="ProgressLayout"/> planner; this class only draws. Everything updates per frame
 /// from the extrapolated playback position, so the ratio corrects immediately after a seek
 /// and freezes on pause.
+/// <para>
+/// Audio-reactive: on top of the shared glow/scale channels, a sheen glides back and forth
+/// along the bar/ring gradient — its travel speed picks up on beats and its brightness
+/// follows the bass energy, so the fill visibly flows with the music (PRD 色彩流动).
+/// </para>
 /// </summary>
 public sealed class ProgressVisual : RatioDisplayVisualBase<ProgressConfig>
 {
+    /// <summary>Sheen glide speed at silence, in phase radians per second at intensity 1; beats push it along.</summary>
+    private const double SheenBaseSpeed = 0.25;
+
+    private const double SheenBeatSpeed = 1.5;
+
+    /// <summary>Bass band mean scaled into the sheen's brightness; typical mixes sit near or above this.</summary>
+    private const float SheenBassFullScale = 0.25f;
+
+    private double _sheenPhase;
+
     public ProgressVisual(ProgressConfig config, Canvas canvas, Action onLayoutChanged)
         : base(config, canvas, onLayoutChanged)
     {
@@ -54,5 +70,21 @@ public sealed class ProgressVisual : RatioDisplayVisualBase<ProgressConfig>
     {
         base.ApplyConfig();
         ApplyRatioDisplayConfig();
+    }
+
+    /// <summary>Audio-reactive extension: the gradient sheen glides (beat-boosted) with bass-driven brightness.</summary>
+    protected override void ApplyDynamics(AudioFeatures features, float breath, float pulse, double intensity, double dtSeconds)
+    {
+        base.ApplyDynamics(features, breath, pulse, intensity, dtSeconds);
+        _sheenPhase = (_sheenPhase + dtSeconds * intensity * (SheenBaseSpeed + SheenBeatSpeed * pulse)) % (2 * Math.PI);
+        var position = (Math.Sin(_sheenPhase) + 1.0) / 2.0;
+        var strength = Math.Clamp(intensity * Math.Clamp(features.Bass / SheenBassFullScale, 0f, 1f), 0.0, 1.0);
+        ApplySheen(position, strength);
+    }
+
+    protected override void OnDynamicsRest()
+    {
+        _sheenPhase = 0;
+        ApplySheen(0, 0);
     }
 }

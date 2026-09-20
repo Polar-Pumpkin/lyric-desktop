@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using LyricOverlay.Core.Audio;
 using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Lyrics;
 
@@ -143,9 +144,9 @@ public sealed class KaraokeLineVisual : LyricsVisualBase<KaraokeLineConfig>
     }
 
     /// <summary>Audio-reactive extension: the completed fill breathes ±8% in brightness and flashes +12% on beats.</summary>
-    protected override void ApplyDynamics(float breath, float pulse, double intensity, double dtSeconds)
+    protected override void ApplyDynamics(AudioFeatures features, float breath, float pulse, double intensity, double dtSeconds)
     {
-        base.ApplyDynamics(breath, pulse, intensity, dtSeconds);
+        base.ApplyDynamics(features, breath, pulse, intensity, dtSeconds);
         _dynamicsBrightness = Math.Min(0.6, intensity * (0.08 * breath + 0.12 * pulse));
     }
 

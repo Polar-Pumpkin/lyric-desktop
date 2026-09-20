@@ -295,7 +295,7 @@ public abstract class OverlayVisual
             }
 
             _dynamicsPresenting = true;
-            ApplyDynamics(breath, pulse, _dynamicsIntensity, dtSeconds);
+            ApplyDynamics(features, breath, pulse, _dynamicsIntensity, dtSeconds);
         }
         else if (_dynamicsPresenting)
         {
@@ -307,9 +307,10 @@ public abstract class OverlayVisual
     /// <summary>
     /// The audio-reactive presentation. The base applies the two shared channels — glow
     /// riding on the global shadow carrier (no invented glow when shadows are off) and a
-    /// center-anchored scale pop — and subclasses may extend (color flow).
+    /// center-anchored scale pop — and subclasses may extend (color flow). Subclasses
+    /// also get the raw feature snapshot for channels the envelope does not shape (bass).
     /// </summary>
-    protected virtual void ApplyDynamics(float breath, float pulse, double intensity, double dtSeconds)
+    protected virtual void ApplyDynamics(AudioFeatures features, float breath, float pulse, double intensity, double dtSeconds)
     {
         var scale = 1.0 + intensity * (0.015 * breath + 0.04 * pulse);
         if (_dynamicsScale is null)

@@ -104,7 +104,8 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         var width = Math.Max(config.BarWidth, ElementResizePolicy.MinBarWidth);
         BarTrack.Width = width;
         BarTrack.Background = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
-        BarFill.Background = BuildGradient(color);
+        BarFill.Background = BuildGradient(color, out var barHighlight);
+        BarHighlightStop = barHighlight;
 
         var diameter = config.RingDiameter;
         var thickness = config.RingThickness;
@@ -118,7 +119,8 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         RingTrack.StrokeThickness = thickness;
         RingFill.StrokeThickness = thickness;
         RingTrack.Stroke = new SolidColorBrush(Color.FromArgb((byte)(TrackAlpha * 255), color.R, color.G, color.B));
-        RingFill.Stroke = BuildRingGradient(color, diameter);
+        RingFill.Stroke = BuildRingGradient(color, diameter, out var ringHighlight);
+        RingHighlightStop = ringHighlight;
         RingTrack.Data = BuildRingArc(1, diameter, thickness);
 
         var isRing = config.Style == RatioDisplayStyle.Ring;
@@ -287,29 +289,81 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         block.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    /// <summary>Same-hue horizontal gradient over the bar fill's own bounds, matching the legacy bar look.</summary>
-    private static LinearGradientBrush BuildGradient(Color color) => new(
-        BuildGradientStops(color),
-        new Point(0, 0),
-        new Point(1, 0));
+    /// <summary>Same-hue horizontal gradient over the bar fill's own bounds, matching the legacy bar look. Carries a movable highlight stop for the audio-reactive sheen.</summary>
+    private static LinearGradientBrush BuildGradient(Color color, out GradientStop highlightStop)
+    {
+        highlightStop = NewHighlightStop(color);
+        return new LinearGradientBrush(
+            new GradientStopCollection { NewStartStop(color), highlightStop, NewEndStop(color) },
+            new Point(0, 0),
+            new Point(1, 0));
+    }
 
     /// <summary>
     /// Same-hue horizontal gradient mapped absolutely across the ring box, so the arc's hue
     /// stays stable while the fill grows instead of rescaling with the arc's bounds.
+    /// Carries a movable highlight stop for the audio-reactive sheen.
     /// </summary>
-    private static LinearGradientBrush BuildRingGradient(Color color, double diameter) => new(
-        BuildGradientStops(color),
-        new Point(0, 0),
-        new Point(diameter, 0))
+    private static LinearGradientBrush BuildRingGradient(Color color, double diameter, out GradientStop highlightStop)
     {
-        MappingMode = BrushMappingMode.Absolute,
-    };
+        highlightStop = NewHighlightStop(color);
+        return new LinearGradientBrush(
+            new GradientStopCollection { NewStartStop(color), highlightStop, NewEndStop(color) },
+            new Point(0, 0),
+            new Point(diameter, 0))
+        {
+            MappingMode = BrushMappingMode.Absolute,
+        };
+    }
 
-    private static GradientStopCollection BuildGradientStops(Color color) => new()
+    private static GradientStop NewStartStop(Color color)
+        => new(Color.FromArgb((byte)(FillStartAlpha * 255), color.R, color.G, color.B), 0);
+
+    private static GradientStop NewEndStop(Color color) => new(color, 1);
+
+    /// <summary>The audio-reactive sheen: a whiter tint of the fill hue, parked invisible at offset 0.</summary>
+    private static GradientStop NewHighlightStop(Color color) => new(
+        Color.FromArgb(
+            0,
+            (byte)(color.R + (255 - color.R) * SheenWhiteness),
+            (byte)(color.G + (255 - color.G) * SheenWhiteness),
+            (byte)(color.B + (255 - color.B) * SheenWhiteness)),
+        0);
+
+    private const double SheenWhiteness = 0.55;
+
+    /// <summary>Highlight stops inside the bar and ring fill gradients; null until <see cref="ApplyRatioDisplayConfig"/> built them.</summary>
+    protected GradientStop? BarHighlightStop { get; private set; }
+
+    protected GradientStop? RingHighlightStop { get; private set; }
+
+    /// <summary>
+    /// Moves the audio-reactive sheen along the bar/ring gradient: position in [0, 1],
+    /// strength in [0, 1] as the sheen's opacity (0 parks it invisible at offset 0).
+    /// </summary>
+    protected void ApplySheen(double position, double strength)
     {
-        new GradientStop(Color.FromArgb((byte)(FillStartAlpha * 255), color.R, color.G, color.B), 0),
-        new GradientStop(color, 1),
-    };
+        SetSheen(BarHighlightStop, position, strength);
+        SetSheen(RingHighlightStop, position, strength);
+    }
+
+    private static void SetSheen(GradientStop? stop, double position, double strength)
+    {
+        if (stop is null)
+        {
+            return;
+        }
+
+        if (strength <= 0.01)
+        {
+            stop.Offset = 0;
+            stop.Color = Color.FromArgb(0, stop.Color.R, stop.Color.G, stop.Color.B);
+            return;
+        }
+
+        stop.Offset = Math.Clamp(position, 0.0, 1.0);
+        stop.Color = Color.FromArgb((byte)Math.Round(255 * Math.Clamp(strength, 0.0, 1.0) * 0.8), stop.Color.R, stop.Color.G, stop.Color.B);
+    }
 
     /// <summary>
     /// Arc geometry from 12 o'clock filling clockwise by the ratio; null when nothing is
