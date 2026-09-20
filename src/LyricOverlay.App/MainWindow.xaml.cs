@@ -33,6 +33,9 @@ public partial class MainWindow : Window
     private const int GwlExStyle = -20;
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
 
+    /// <summary>Minimum spacing between edit-mode content previews, ~30 Hz.</summary>
+    private const int EditContentFrameIntervalMs = 33;
+
     private readonly AppConfig _config;
     private readonly ConfigStore _configStore;
     private readonly PollOrchestrator _orchestrator;
@@ -52,6 +55,7 @@ public partial class MainWindow : Window
     private readonly VolumeMonitor _volumeMonitor;
     private readonly SpectrumMonitor _spectrumMonitor;
     private TimeSpan _lastDynamicsRenderingTime = TimeSpan.MinValue;
+    private long _lastEditContentAdvanceMs;
 
     private EditorWindow? _editor;
     private IntPtr _hwnd;
@@ -525,7 +529,7 @@ public partial class MainWindow : Window
         var poll = _orchestrator.CurrentPoll;
         if (poll?.TrackId is null)
         {
-            if (_editMode)
+            if (_editMode && TryAdvanceEditContent())
             {
                 // No live track: sweep the built-in sample through lyrics, karaoke and
                 // progress elements so they render something positionable in edit mode.
@@ -550,24 +554,47 @@ public partial class MainWindow : Window
             return;
         }
 
-        var position = _orchestrator.PositionSecondsAtMonotonic(_clock.MonotonicMs);
-        var duration = _orchestrator.CurrentDurationSeconds;
-        foreach (var visual in _lyricsVisuals)
+        if (!_editMode || TryAdvanceEditContent())
         {
-            visual.UpdateFrame(position);
-        }
+            var position = _orchestrator.PositionSecondsAtMonotonic(_clock.MonotonicMs);
+            var duration = _orchestrator.CurrentDurationSeconds;
+            foreach (var visual in _lyricsVisuals)
+            {
+                visual.UpdateFrame(position);
+            }
 
-        foreach (var visual in _karaokeVisuals)
-        {
-            visual.UpdateFrame(position);
-        }
+            foreach (var visual in _karaokeVisuals)
+            {
+                visual.UpdateFrame(position);
+            }
 
-        foreach (var visual in _progressVisuals)
-        {
-            visual.UpdateFrame(position, duration);
+            foreach (var visual in _progressVisuals)
+            {
+                visual.UpdateFrame(position, duration);
+            }
         }
 
         UpdateSizeLabel();
+    }
+
+    /// <summary>
+    /// Advances and gates the edit-mode content preview (sample sweep, or live-track
+    /// lyrics/karaoke/progress updates): returns whether it should run on this frame, at
+    /// most once per <see cref="EditContentFrameIntervalMs"/>. Edit mode is a layout
+    /// workspace, and every content frame re-composites the whole transparent layered
+    /// window in software — at vsync (worse on 120/144 Hz monitors) that alone overwhelms
+    /// the render thread. 30 Hz is plenty for a preview; normal mode is untouched.
+    /// </summary>
+    private bool TryAdvanceEditContent()
+    {
+        var now = _clock.MonotonicMs;
+        if (now - _lastEditContentAdvanceMs < EditContentFrameIntervalMs)
+        {
+            return false;
+        }
+
+        _lastEditContentAdvanceMs = now;
+        return true;
     }
 
     /// <summary>

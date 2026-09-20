@@ -56,7 +56,7 @@ public sealed class ProgressVisual : RatioDisplayVisualBase<ProgressConfig>
             SetRow(RingLeftText, plan.LeftRow);
             SetRow(RingRightText, plan.RightRow);
             SetRow(RingCenterText, plan.CenterRow);
-            RingFill.Data = BuildRingArc(ratio, Config.RingDiameter, Config.RingThickness);
+            UpdateRingFill(ratio, Config.RingDiameter, Config.RingThickness);
         }
         else
         {

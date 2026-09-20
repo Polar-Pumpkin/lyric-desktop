@@ -128,14 +128,58 @@ public abstract class RatioDisplayVisualBase<TConfig> : OverlayVisual<TConfig>
         RingContent.Visibility = isRing ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>Sub-pixel width change below this counts as the same picture.</summary>
+    private const double FillWidthEpsilon = 0.25;
+
+    /// <summary>Last fill width applied by <see cref="UpdateBarFillWidth"/>; NaN until the first write
+    /// (the Border's own Width is unset/NaN, so it cannot serve as the comparison base).</summary>
+    private double _appliedFillWidth = double.NaN;
+
     /// <summary>Refreshes the bar fill width for the current ratio; only meaningful when the track is visible.</summary>
     protected void UpdateBarFillWidth(double ratio)
     {
         if (BarTrack.Visibility == Visibility.Visible)
         {
-            BarFill.Width = ratio * BarTrack.Width;
+            // Sub-pixel gate: rewriting the same fill width every frame would dirty the
+            // element (and re-composite the whole overlay) for no visible change.
+            var width = ratio * BarTrack.Width;
+            if (double.IsNaN(_appliedFillWidth) || Math.Abs(_appliedFillWidth - width) >= FillWidthEpsilon)
+            {
+                BarFill.Width = width;
+                _appliedFillWidth = width;
+            }
         }
     }
+
+    private double _arcRatio = double.NaN;
+    private double _arcDiameter = double.NaN;
+    private double _arcThickness = double.NaN;
+
+    /// <summary>Ratio change below this counts as the same picture (sub-half-pixel of arc length).</summary>
+    private const double ArcRatioEpsilon = 0.001;
+
+    /// <summary>
+    /// Refreshes the ring fill arc for the current ratio, rebuilding the geometry only when
+    /// the ratio or the geometry actually changed: assigning a fresh <see cref="PathGeometry"/>
+    /// unconditionally (the frame hook's old path) dirties the element every frame even when
+    /// the arc is frozen — pause, or a slow ratio — which is the dominant per-frame cost of
+    /// these elements.
+    /// </summary>
+    protected void UpdateRingFill(double ratio, double diameter, double thickness)
+    {
+        if (Math.Abs(ratio - _arcRatio) < ArcRatioEpsilon
+            && diameter.Equals(_arcDiameter)
+            && thickness.Equals(_arcThickness))
+        {
+            return;
+        }
+
+        _arcRatio = ratio;
+        _arcDiameter = diameter;
+        _arcThickness = thickness;
+        RingFill.Data = BuildRingArc(ratio, diameter, thickness);
+    }
+
     /// <summary>
     /// Sets a volume row's content: rows mixing the Segoe MDL2 icon glyph with element-font
     /// text go through inlines (and skip the outline, whose single-font geometry would not

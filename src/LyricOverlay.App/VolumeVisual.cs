@@ -19,6 +19,13 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
     private readonly VolumeMonitor _monitor;
     private VolumeState? _sampleState;
 
+    /// <summary>The last display state the rows and fill were built from; the volume barely ever
+    /// changes, so an unchanged read must not re-plan rows and rebuild the fill every frame.</summary>
+    private VolumeDisplayState? _appliedDisplay;
+
+    /// <summary>Volume-ratio change below this counts as the same picture (sub-half-pixel of fill).</summary>
+    private const double VolumeRatioEpsilon = 0.0005;
+
     public VolumeVisual(VolumeConfig config, Canvas canvas, Action onLayoutChanged, VolumeMonitor monitor)
         : base(config, canvas, onLayoutChanged)
     {
@@ -34,7 +41,11 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
     /// Edit-mode sample shown when the machine has no default output device, so the
     /// element stays laid-out and configurable; null returns to live values.
     /// </summary>
-    public void SetSampleVolume(VolumeState? state) => _sampleState = state;
+    public void SetSampleVolume(VolumeState? state)
+    {
+        _sampleState = state;
+        _appliedDisplay = null;
+    }
 
     /// <summary>Frame hook: re-reads the gated volume and refreshes icon rows, percent and ratio.</summary>
     public void UpdateFrame()
@@ -52,8 +63,16 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
 
         Root.Visibility = Config.Visible || EditModeActive ? Visibility.Visible : Visibility.Collapsed;
         var display = VolumeStatus.Calculate(state.Value);
+        if (_appliedDisplay is { } applied
+            && applied.IconGlyph == display.IconGlyph
+            && applied.PercentText == display.PercentText
+            && Math.Abs(applied.Ratio - display.Ratio) < VolumeRatioEpsilon)
+        {
+            return;
+        }
+
+        _appliedDisplay = display;
         var plan = VolumeLayout.Plan(Config, display);
-        var ratio = display.Ratio;
 
         if (Config.Style == RatioDisplayStyle.Ring)
         {
@@ -62,7 +81,7 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
             SetVolumeRow(RingLeftText, plan.LeftRow, display.IconGlyph);
             SetVolumeRow(RingRightText, plan.RightRow, display.IconGlyph);
             SetVolumeRow(RingCenterText, plan.CenterRow, display.IconGlyph);
-            RingFill.Data = BuildRingArc(ratio, Config.RingDiameter, Config.RingThickness);
+            UpdateRingFill(display.Ratio, Config.RingDiameter, Config.RingThickness);
         }
         else
         {
@@ -71,7 +90,7 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
             SetVolumeRow(BarLeftText, plan.LeftRow, display.IconGlyph);
             SetVolumeRow(BarRightText, plan.RightRow, display.IconGlyph);
             BarTrack.Visibility = plan.IsPlainText ? Visibility.Collapsed : Visibility.Visible;
-            UpdateBarFillWidth(ratio);
+            UpdateBarFillWidth(display.Ratio);
         }
     }
 
@@ -91,5 +110,8 @@ public sealed class VolumeVisual : RatioDisplayVisualBase<VolumeConfig>
     {
         base.ApplyConfig();
         ApplyRatioDisplayConfig();
+        // Layout-affecting config (style, pieces, anchors) changes what the rows should say
+        // even when the volume itself is unchanged; force one refresh.
+        _appliedDisplay = null;
     }
 }

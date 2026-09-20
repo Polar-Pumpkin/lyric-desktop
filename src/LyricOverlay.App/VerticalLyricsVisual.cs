@@ -23,6 +23,12 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
     private const double EaseStepPerFrame = 0.25;
     private const double EaseSettleEpsilon = 0.001;
 
+    /// <summary>Scroll-offset change below this counts as the same picture (sub-pixel).</summary>
+    private const double ScrollOffsetEpsilon = 0.25;
+
+    /// <summary>Transform center change below this counts as the same anchor (sub-pixel).</summary>
+    private const double ScaleCenterEpsilon = 0.5;
+
     private readonly Canvas _stack;
     private readonly TranslateTransform _stackTransform;
     private readonly Slot[] _slots;
@@ -128,7 +134,12 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
         var offset = _totalHeight <= ViewportHeight
             ? (ViewportHeight - _totalHeight) / 2
             : Clamp(center - ViewportHeight / 2, 0, _totalHeight - ViewportHeight);
-        _stackTransform.Y = -offset;
+        // Sub-pixel gate: a slow intra-line fraction would otherwise nudge the offset every
+        // frame, dirtying the whole stack for moves no one can see.
+        if (Math.Abs(_stackTransform.Y - -offset) >= ScrollOffsetEpsilon)
+        {
+            _stackTransform.Y = -offset;
+        }
     }
 
     public override void ApplyConfig()
@@ -271,19 +282,58 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
                 continue;
             }
 
-            var scale = _easedScale[i];
-            if (Math.Abs(scale - 1.0) > EaseSettleEpsilon)
-            {
-                slot.MainText.RenderTransform = new ScaleTransform(
-                    scale, scale, slot.MainText.DesiredSize.Width / 2, slot.MainText.DesiredSize.Height / 2);
-            }
-            else
-            {
-                slot.MainText.RenderTransform = null;
-            }
-
+            ApplySlotScale(slot, _easedScale[i]);
             slot.MainText.Opacity = _easedOpacity[i];
             slot.TranslationText.Opacity = _easedTranslationOpacity[i];
+        }
+    }
+
+    /// <summary>
+    /// Applies one slot's eased scale through a persistent per-slot transform, writing a
+    /// property only when it moved beyond the epsilon: the current line rests at
+    /// CurrentLineScale (never 1.0), so rebuilding the transform per frame — or rewriting
+    /// settled values — would dirty and re-render the stack every frame for a picture
+    /// that has stopped changing.
+    /// </summary>
+    private void ApplySlotScale(Slot slot, double scale)
+    {
+        if (Math.Abs(scale - 1.0) <= EaseSettleEpsilon)
+        {
+            if (slot.Transform is not null)
+            {
+                slot.MainText.RenderTransform = null;
+                slot.Transform = null;
+            }
+
+            return;
+        }
+
+        var transform = slot.Transform ??= new ScaleTransform();
+        if (!ReferenceEquals(slot.MainText.RenderTransform, transform))
+        {
+            slot.MainText.RenderTransform = transform;
+        }
+
+        if (Math.Abs(transform.ScaleX - scale) > EaseSettleEpsilon)
+        {
+            transform.ScaleX = scale;
+        }
+
+        if (Math.Abs(transform.ScaleY - scale) > EaseSettleEpsilon)
+        {
+            transform.ScaleY = scale;
+        }
+
+        var centerX = slot.MainText.DesiredSize.Width / 2;
+        var centerY = slot.MainText.DesiredSize.Height / 2;
+        if (Math.Abs(transform.CenterX - centerX) > ScaleCenterEpsilon)
+        {
+            transform.CenterX = centerX;
+        }
+
+        if (Math.Abs(transform.CenterY - centerY) > ScaleCenterEpsilon)
+        {
+            transform.CenterY = centerY;
         }
     }
 
@@ -349,6 +399,10 @@ public sealed class VerticalLyricsVisual : LyricsVisualBase<VerticalLyricsConfig
         public StackPanel Panel { get; }
         public StrokedTextBlock MainText { get; }
         public StrokedTextBlock TranslationText { get; }
+
+        /// <summary>The slot's persistent eased-scale transform; null while the slot rests at scale 1.</summary>
+        public ScaleTransform? Transform { get; set; }
+
         public double TargetScale { get; set; } = 1.0;
         public double TargetOpacity { get; set; } = InactiveOpacity;
         public double TargetTranslationOpacity { get; set; }
