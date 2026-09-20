@@ -216,6 +216,116 @@ public sealed class SpectrumMonitorTests
         Assert.NotNull(monitor.Frame);
     }
 
+    // ------------------------------------------------------------------
+    // Merged demand + audio features (audio-reactive dynamics)
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void FeaturesDemandAlone_StartsCapture()
+    {
+        var monitor = NewMonitor();
+        _clock.MonotonicMs = 0;
+        monitor.SetDemand(spectrumDemand: false, featuresDemand: true);
+        monitor.Update();
+
+        Assert.True(_source.IsRunning);
+        Assert.Equal(1, _source.StartCount);
+    }
+
+    [Fact]
+    public void FeaturesDemandDropped_SpectrumDemandKeepsCaptureRunning()
+    {
+        var monitor = NewMonitor();
+        _clock.MonotonicMs = 0;
+        monitor.SetDemand(spectrumDemand: false, featuresDemand: true);
+        monitor.Update();
+        _source.Latest = AudibleFrame(100);
+        _clock.MonotonicMs = 200;
+        monitor.Update();
+        Assert.True(monitor.IsActive);
+
+        monitor.SetDemand(spectrumDemand: true, featuresDemand: false);
+        _clock.MonotonicMs = 300;
+        monitor.Update();
+
+        Assert.True(_source.IsRunning);
+        Assert.Equal(1, _source.StartCount);
+        Assert.Equal(0, _source.StopCount);
+        Assert.True(monitor.IsActive);
+    }
+
+    [Fact]
+    public void AllDemandDropped_StopsAndClearsFeatures()
+    {
+        var monitor = NewMonitor();
+        _clock.MonotonicMs = 0;
+        monitor.SetDemand(spectrumDemand: true, featuresDemand: true);
+        monitor.Update();
+        _source.Latest = AudibleFrame(100);
+        _clock.MonotonicMs = 200;
+        monitor.Update();
+        Assert.NotNull(monitor.Features);
+
+        monitor.SetDemand(spectrumDemand: false, featuresDemand: false);
+
+        Assert.False(_source.IsRunning);
+        Assert.Null(monitor.Features);
+        Assert.Null(monitor.Frame);
+    }
+
+    [Fact]
+    public void Features_ExtractedFromCurrentFrame()
+    {
+        var monitor = NewMonitor();
+        _clock.MonotonicMs = 0;
+        monitor.SetDemand(spectrumDemand: false, featuresDemand: true);
+        monitor.Update();
+        var frame = AudibleFrame(1_000);
+        _source.Latest = frame;
+        _clock.MonotonicMs = 1_100;
+        monitor.Update();
+        var features = monitor.Features;
+
+        Assert.NotNull(features);
+        Assert.Equal(1_000, features!.TimestampMs);
+        Assert.True(features.IsActive);
+        Assert.True(features.Level > 0f);
+    }
+
+    [Fact]
+    public void Features_BassHitFlagsBeat()
+    {
+        var monitor = NewMonitor();
+        _clock.MonotonicMs = 0;
+        monitor.SetDemand(spectrumDemand: false, featuresDemand: true);
+        for (var i = 1; i <= 5; i++)
+        {
+            _source.Latest = QuietBassFrame(i * 100L);
+            _clock.MonotonicMs = i * 100L + 50;
+            monitor.Update();
+        }
+
+        _source.Latest = BassHitFrame(600);
+        _clock.MonotonicMs = 650;
+        monitor.Update();
+
+        Assert.NotNull(monitor.Features);
+        Assert.True(monitor.Features!.Beat);
+        Assert.True(monitor.Features.Bass > 0.04f);
+    }
+
+    [Fact]
+    public void Features_NullWhileNoFrameYet()
+    {
+        var monitor = NewMonitor();
+        _clock.MonotonicMs = 0;
+        monitor.SetDemand(spectrumDemand: false, featuresDemand: true);
+        monitor.Update();
+
+        Assert.Null(monitor.Frame);
+        Assert.Null(monitor.Features);
+    }
+
     private static SpectrumFrame AudibleFrame(long timestampMs)
     {
         var magnitudes = new float[SpectrumAnalyzer.BinCount];
@@ -230,6 +340,22 @@ public sealed class SpectrumMonitorTests
         return new SpectrumFrame(magnitudes, 48000, timestampMs);
     }
 
+    /// <summary>Low-level bass energy (bin 3 ≈ 70 Hz at 48 kHz) below the beat floor — establishes the short-term mean.</summary>
+    private static SpectrumFrame QuietBassFrame(long timestampMs)
+    {
+        var magnitudes = new float[SpectrumAnalyzer.BinCount];
+        magnitudes[3] = 0.05f;
+        return new SpectrumFrame(magnitudes, 48000, timestampMs);
+    }
+
+    /// <summary>A bass hit above the beat floor and any plausible short-term mean.</summary>
+    private static SpectrumFrame BassHitFrame(long timestampMs)
+    {
+        var magnitudes = new float[SpectrumAnalyzer.BinCount];
+        magnitudes[3] = 0.5f;
+        return new SpectrumFrame(magnitudes, 48000, timestampMs);
+    }
+
     private sealed class FakeSource : ISpectrumSource
     {
         public SpectrumFrame? Latest { get; set; }
@@ -237,6 +363,8 @@ public sealed class SpectrumMonitorTests
         public bool IsRunning { get; set; }
 
         public int StartCount { get; private set; }
+
+        public int StopCount { get; private set; }
 
         public bool NextStartSucceeds { get; set; } = true;
 
@@ -254,6 +382,7 @@ public sealed class SpectrumMonitorTests
 
         public void Stop()
         {
+            StopCount++;
             IsRunning = false;
             Latest = null;
         }

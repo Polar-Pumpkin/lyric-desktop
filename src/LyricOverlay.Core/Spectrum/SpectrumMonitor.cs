@@ -1,14 +1,19 @@
+using LyricOverlay.Core.Audio;
 using LyricOverlay.Core.Playback;
 
 namespace LyricOverlay.Core.Spectrum;
 
 /// <summary>
-/// Orchestrates one shared <see cref="ISpectrumSource"/> for every spectrum element:
-/// starts capture when demand appears, stops it when demand drops (power first), retries
-/// failed starts with a capped exponential backoff (device missing → hidden element, no
-/// busy loop), and detects silence so visuals can decay away while the capture keeps
-/// running. Driven once per frame from the existing frame hook — like
-/// <see cref="LyricOverlay.Core.Volume.VolumeMonitor"/>, testable with a fake source and clock.
+/// Orchestrates one shared <see cref="ISpectrumSource"/> for every spectrum element and
+/// every audio-reactive (dynamics) element: starts capture when demand appears, stops it
+/// when demand drops (power first), retries failed starts with a capped exponential
+/// backoff (device missing → hidden element, no busy loop), and detects silence so
+/// visuals can decay away while the capture keeps running. Demand is the union of the
+/// spectrum demand and the features demand — either alone keeps the capture alive. Each
+/// captured frame is also distilled into <see cref="AudioFeatures"/> (level, bass, beat)
+/// for the dynamics subscribers. Driven once per frame from the existing frame hook —
+/// like <see cref="LyricOverlay.Core.Volume.VolumeMonitor"/>, testable with a fake source
+/// and clock.
 /// </summary>
 public sealed class SpectrumMonitor
 {
@@ -23,6 +28,7 @@ public sealed class SpectrumMonitor
 
     private readonly ISpectrumSource _source;
     private readonly IClock _clock;
+    private readonly AudioFeaturesExtractor _featuresExtractor = new();
     private readonly long _silenceMs;
     private readonly long _retryBaseMs;
     private readonly long _retryMaxMs;
@@ -45,7 +51,7 @@ public sealed class SpectrumMonitor
         _retryBackoffMs = retryBaseMs;
     }
 
-    /// <summary>Whether any spectrum element currently wants the capture.</summary>
+    /// <summary>Whether any spectrum or dynamics element currently wants the capture.</summary>
     public bool Demand { get; private set; }
 
     /// <summary>
@@ -57,11 +63,18 @@ public sealed class SpectrumMonitor
     /// <summary>The latest captured frame, or null while no capture is running.</summary>
     public SpectrumFrame? Frame { get; private set; }
 
+    /// <summary>
+    /// Audio features distilled from the latest frame (level, bass, beat), or null while
+    /// no frame is available. Dynamics subscribers feed this — or idle when null — to
+    /// their <see cref="DynamicsEnvelope"/>.
+    /// </summary>
+    public AudioFeatures? Features { get; private set; }
+
     /// <summary>Updates demand. Dropping demand stops the capture immediately.</summary>
-    public void SetDemand(bool demand)
+    public void SetDemand(bool spectrumDemand, bool featuresDemand = false)
     {
-        Demand = demand;
-        if (demand)
+        Demand = spectrumDemand || featuresDemand;
+        if (Demand)
         {
             return;
         }
@@ -72,6 +85,7 @@ public sealed class SpectrumMonitor
         }
 
         Frame = null;
+        Features = null;
         IsActive = false;
         _retryBackoffMs = _retryBaseMs;
         _nextAttemptMs = null;
@@ -92,6 +106,7 @@ public sealed class SpectrumMonitor
             if (!_source.IsRunning)
             {
                 Frame = null;
+                Features = null;
                 IsActive = false;
                 return;
             }
@@ -101,6 +116,7 @@ public sealed class SpectrumMonitor
         Frame = frame;
         if (frame is null)
         {
+            Features = null;
             IsActive = false;
             return;
         }
@@ -115,6 +131,8 @@ public sealed class SpectrumMonitor
         {
             IsActive = _lastAudibleMs is not null && now - _lastAudibleMs < _silenceMs;
         }
+
+        Features = _featuresExtractor.Process(frame, IsActive);
     }
 
     private void TryStartWithinBackoff(long now)
