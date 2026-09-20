@@ -101,6 +101,32 @@
                         </DockPanel>
                     </StackPanel>
 
+                    <StackPanel x:Name="DynamicsPanelSection">
+                        <TextBlock Text="▾ 音频动效" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
+                                   Margin="0,12,0,0" Cursor="Hand"
+                                   MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="DynamicsPanelRows" />
+                        <StackPanel x:Name="DynamicsPanelRows">
+                            <DockPanel Margin="0,8,0,0">
+                                <TextBlock Text="跟随音乐" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                           ToolTip="随音乐呼吸与节拍脉动；全局设置里可调整体强度（频谱元素默认关，它本身就是音频反应）" />
+                                <ComboBox x:Name="DynamicsModeCombo" HorizontalAlignment="Stretch"
+                                          SelectionChanged="DynamicsModeCombo_SelectionChanged">
+                                    <ComboBoxItem Content="跟随全局" Tag="FollowGlobal" />
+                                    <ComboBoxItem Content="关" Tag="Off" />
+                                    <ComboBoxItem Content="自定义" Tag="Custom" />
+                                </ComboBox>
+                            </DockPanel>
+
+                            <DockPanel x:Name="DynamicsCustomIntensityRow" Margin="0,8,0,0" Visibility="Collapsed">
+                                <TextBlock Text="动效强度" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                           ToolTip="该元素自己的强度倍率（0~2），叠加在全局强度之上" />
+                                <TextBox x:Name="ElementDynamicsIntensityValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                                <Slider x:Name="ElementDynamicsIntensitySlider" Minimum="0" Maximum="2" TickFrequency="0.05"
+                                        VerticalAlignment="Center" ValueChanged="ElementDynamicsIntensitySlider_ValueChanged" />
+                            </DockPanel>
+                        </StackPanel>
+                    </StackPanel>
+
                     <TextBlock Text="▾ 文字" FontSize="12" FontWeight="Bold" Foreground="#88CCFF"
                                Margin="0,12,0,0" Cursor="Hand"
                                MouseLeftButtonDown="SectionHeader_MouseLeftButtonDown" Tag="FontPanelSection" />
@@ -626,6 +652,40 @@
                         <Slider x:Name="GlobalOutlineThicknessSlider" Minimum="0" Maximum="6" TickFrequency="0.5"
                                 IsSnapToTickEnabled="True" VerticalAlignment="Center"
                                 ValueChanged="GlobalOutlineThicknessSlider_ValueChanged" />
+                    </DockPanel>
+
+                    <Separator Margin="0,12,0,2" />
+                    <TextBlock Text="音频动感" FontSize="13" FontWeight="Bold" Foreground="White"
+                               ToolTip="元素随音乐呼吸与节拍脉动；每个元素可在元素面板单独开关或调强度" />
+                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                        <TextBlock Text="动感开关" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <CheckBox x:Name="DynamicsEnabledCheck" VerticalAlignment="Center"
+                                  Checked="DynamicsEnabledCheck_Checked"
+                                  Unchecked="DynamicsEnabledCheck_Unchecked" />
+                    </StackPanel>
+
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBlock Text="动感强度" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                   ToolTip="整体动效强度倍率（0~2，默认 1）" />
+                        <TextBox x:Name="DynamicsIntensityValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                        <Slider x:Name="DynamicsIntensitySlider" Minimum="0" Maximum="2" TickFrequency="0.05"
+                                VerticalAlignment="Center" ValueChanged="DynamicsIntensitySlider_ValueChanged" />
+                    </DockPanel>
+
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBlock Text="呼吸配比" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                   ToolTip="随音乐电平缓慢呼吸的成分（0~1）" />
+                        <TextBox x:Name="DynamicsBreathValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                        <Slider x:Name="DynamicsBreathSlider" Minimum="0" Maximum="1" TickFrequency="0.05"
+                                VerticalAlignment="Center" ValueChanged="DynamicsBreathSlider_ValueChanged" />
+                    </DockPanel>
+
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBlock Text="脉冲配比" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                   ToolTip="随鼓点短促脉动的成分（0~1）" />
+                        <TextBox x:Name="DynamicsPulseValueText" Width="46" DockPanel.Dock="Right" TextAlignment="Right" />
+                        <Slider x:Name="DynamicsPulseSlider" Minimum="0" Maximum="1" TickFrequency="0.05"
+                                VerticalAlignment="Center" ValueChanged="DynamicsPulseSlider_ValueChanged" />
                     </DockPanel>
 
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">

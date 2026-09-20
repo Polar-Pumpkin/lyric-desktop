@@ -217,12 +217,17 @@ public partial class EditorWindow : Window
     private void LoadGlobalSettings()
     {
         var config = _host.Config;
+        config.Dynamics ??= new DynamicsConfig();
         _loadingSettings = true;
         GlobalTranslationCheck.IsChecked = config.ShowTranslation;
         GlobalShadowCheck.IsChecked = config.ShowElementShadow;
         GlobalOutlineCheck.IsChecked = config.ShowElementOutline;
         GlobalOutlineColorField.Text = config.ElementOutlineColor;
         GlobalOutlineThicknessSlider.Value = config.ElementOutlineThickness;
+        DynamicsEnabledCheck.IsChecked = config.Dynamics.Enabled;
+        DynamicsIntensitySlider.Value = config.Dynamics.Intensity;
+        DynamicsBreathSlider.Value = config.Dynamics.BreathWeight;
+        DynamicsPulseSlider.Value = config.Dynamics.PulseWeight;
         AutoStartCheck.IsChecked = config.AutoStart;
         _loadingSettings = false;
     }

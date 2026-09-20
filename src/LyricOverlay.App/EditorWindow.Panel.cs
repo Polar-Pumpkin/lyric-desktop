@@ -398,6 +398,15 @@ public partial class EditorWindow
 
         OpacitySlider.Value = config.Opacity;
         VisibleCheck.IsChecked = config.Visible;
+        DynamicsModeCombo.SelectedIndex = config.DynamicsMode switch
+        {
+            DynamicsMode.Off => 1,
+            DynamicsMode.Custom => 2,
+            _ => 0,
+        };
+        ApplyDynamicsModePanel(config.DynamicsMode);
+        ElementDynamicsIntensitySlider.Value = config.DynamicsIntensity;
+        ElementDynamicsIntensityValueText.Text = $"{config.DynamicsIntensity:0.00}";
         if (config is TextElementConfig text)
         {
             FontSizeSlider.Value = text.FontSize;
@@ -558,6 +567,37 @@ public partial class EditorWindow
             selected.Config.Opacity = OpacitySlider.Value;
             OpacityValueText.Text = $"{OpacitySlider.Value:0.00}";
         }, "opacity");
+
+    // ------------------------------------------------------------------
+    // Per-element audio dynamics (跟随全局 / 关 / 自定义)
+    // ------------------------------------------------------------------
+
+    private void DynamicsModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (DynamicsModeCombo.SelectedItem is not ComboBoxItem { Tag: string tag }
+            || !Enum.TryParse<DynamicsMode>(tag, out var mode))
+        {
+            return;
+        }
+
+        if (CommitSelectedConfig(selected => selected.Config.DynamicsMode = mode))
+        {
+            ApplyDynamicsModePanel(mode);
+        }
+    }
+
+    private void ElementDynamicsIntensitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => CommitSelectedConfig(selected =>
+        {
+            selected.Config.DynamicsIntensity = ElementDynamicsIntensitySlider.Value;
+            ElementDynamicsIntensityValueText.Text = $"{ElementDynamicsIntensitySlider.Value:0.00}";
+        }, "element-dynamics-intensity");
+
+    /// <summary>Shows the custom-intensity row only for the 自定义 mode.</summary>
+    private void ApplyDynamicsModePanel(DynamicsMode mode)
+        => DynamicsCustomIntensityRow.Visibility = mode == DynamicsMode.Custom
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
     private void FontSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         => CommitSelectedConfig<TextElementConfig>(config =>
@@ -1094,6 +1134,65 @@ public partial class EditorWindow
         _host.SaveConfig();
     }
 
+    // ------------------------------------------------------------------
+    // Global audio dynamics (音频动感)
+    // ------------------------------------------------------------------
+
+    private void DynamicsEnabledCheck_Checked(object sender, RoutedEventArgs e) => CommitDynamicsEnabled();
+
+    private void DynamicsEnabledCheck_Unchecked(object sender, RoutedEventArgs e) => CommitDynamicsEnabled();
+
+    private void CommitDynamicsEnabled()
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-dynamics-enabled");
+        _host.Config.Dynamics.Enabled = DynamicsEnabledCheck.IsChecked == true;
+        _host.SaveConfig();
+    }
+
+    private void DynamicsIntensitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-dynamics-intensity");
+        _host.Config.Dynamics.Intensity = DynamicsIntensitySlider.Value;
+        DynamicsIntensityValueText.Text = $"{DynamicsIntensitySlider.Value:0.00}";
+        _host.SaveConfig();
+    }
+
+    private void DynamicsBreathSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-dynamics-breath");
+        _host.Config.Dynamics.BreathWeight = DynamicsBreathSlider.Value;
+        DynamicsBreathValueText.Text = $"{DynamicsBreathSlider.Value:0.00}";
+        _host.SaveConfig();
+    }
+
+    private void DynamicsPulseSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loadingSettings)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("global-dynamics-pulse");
+        _host.Config.Dynamics.PulseWeight = DynamicsPulseSlider.Value;
+        DynamicsPulseValueText.Text = $"{DynamicsPulseSlider.Value:0.00}";
+        _host.SaveConfig();
+    }
+
     private void AutoStartCheck_Checked(object sender, RoutedEventArgs e) => CommitAutoStart();
 
     private void AutoStartCheck_Unchecked(object sender, RoutedEventArgs e) => CommitAutoStart();
@@ -1245,6 +1344,10 @@ public partial class EditorWindow
         AttachValueBox(SpectrumSmoothingValueText, SpectrumSmoothingSlider, "0.00");
         AttachValueBox(SpectrumSensitivityValueText, SpectrumSensitivitySlider, "0.00");
         AttachValueBox(GlobalOutlineThicknessValueText, GlobalOutlineThicknessSlider, "0.0");
+        AttachValueBox(DynamicsIntensityValueText, DynamicsIntensitySlider, "0.00");
+        AttachValueBox(DynamicsBreathValueText, DynamicsBreathSlider, "0.00");
+        AttachValueBox(DynamicsPulseValueText, DynamicsPulseSlider, "0.00");
+        AttachValueBox(ElementDynamicsIntensityValueText, ElementDynamicsIntensitySlider, "0.00");
     }
 
     private static void AttachValueBox(TextBox box, Slider slider, string format)
