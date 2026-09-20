@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Presentation;
 using LyricOverlay.Core.Spectrum;
@@ -26,7 +25,7 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
     private readonly SpectrumMonitor _monitor;
     private readonly SpectrumSmoother _smoother;
     private readonly Canvas _barsHost = new();
-    private readonly List<Rectangle> _bars = new();
+    private readonly List<Border> _bars = new();
     private readonly List<SolidColorBrush> _brushes = new();
     private readonly float[] _bandBuffer = new float[(int)SpectrumConfig.MaxBarCount];
 
@@ -54,6 +53,14 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
     public override void ApplyConfig()
     {
         base.ApplyConfig();
+        // AutoFill invariant (same floor as the resize policy): the box may never be
+        // narrower than one pixel per bar plus gaps, so raising the bar count widens
+        // the element instead of collapsing every bar to zero width.
+        var minWidth = Config.BarCount + Math.Max(0, Config.BarCount - 1) * Math.Max(0, Config.Gap);
+        Config.Width = Math.Clamp(
+            Config.Width,
+            Math.Max(ElementResizePolicy.MinSpectrumWidth, minWidth),
+            ElementResizePolicy.MaxSpectrumWidth);
         Root.Width = Math.Max(1, Config.Width);
         Root.Height = Math.Max(1, Config.Height);
         _smoother.Smoothing = Math.Clamp(Config.Smoothing, 0.0, 1.0);
@@ -185,9 +192,9 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
         var total = Config.Mirror ? bandCount * 2 : bandCount;
         for (var i = 0; i < total; i++)
         {
-            var bar = new Rectangle
+            var bar = new Border
             {
-                Fill = _brushes[Config.Mirror ? i / 2 : i],
+                Background = _brushes[Config.Mirror ? i / 2 : i],
                 Visibility = Visibility.Hidden,
             };
             _bars.Add(bar);
@@ -247,6 +254,10 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
                     continue;
                 }
 
+                // The corner on the mirror-axis side stays square so the two halves join
+                // flush; rounded tips there would carve a lens-shaped gap along the axis.
+                var roundStart = !Config.Mirror || half == 0;
+                var roundEnd = !Config.Mirror || half == 1;
                 bar.Visibility = Visibility.Visible;
                 if (vertical)
                 {
@@ -254,7 +265,7 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
                     var top = Config.Mirror
                         ? (half == 0 ? centerY - growLength : centerY)
                         : (Config.Growth == SpectrumGrowth.Up ? height - growLength : 0);
-                    SetBar(bar, offset, top, cellLength, growLength, radius, horizontalBar: false);
+                    SetBar(bar, offset, top, cellLength, growLength, radius, horizontalBar: false, roundStart, roundEnd);
                 }
                 else
                 {
@@ -262,7 +273,7 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
                     var left = Config.Mirror
                         ? (half == 0 ? centerX - growLength : centerX)
                         : (Config.Growth == SpectrumGrowth.Right ? 0 : width - growLength);
-                    SetBar(bar, left, offset, growLength, cellLength, radius, horizontalBar: true);
+                    SetBar(bar, left, offset, growLength, cellLength, radius, horizontalBar: true, roundStart, roundEnd);
                 }
             }
         }
@@ -279,14 +290,23 @@ public sealed class SpectrumVisual : OverlayVisual<SpectrumConfig>
         }
     }
 
-    private void SetBar(Rectangle bar, double left, double top, double barWidth, double barHeight, double radius, bool horizontalBar)
+    /// <summary>
+    /// Places one bar and rounds only its free corners: <paramref name="roundStart"/> is
+    /// the left/top end for horizontal/vertical bars, <paramref name="roundEnd"/> the
+    /// right/bottom end. A radius of zero (or a bar thinner than twice the radius)
+    /// collapses to square corners.
+    /// </summary>
+    private void SetBar(Border bar, double left, double top, double barWidth, double barHeight, double radius, bool horizontalBar, bool roundStart, bool roundEnd)
     {
         Canvas.SetLeft(bar, left);
         Canvas.SetTop(bar, top);
         bar.Width = Math.Max(0, barWidth);
         bar.Height = Math.Max(0, barHeight);
-        bar.RadiusX = horizontalBar ? Math.Min(radius, barHeight / 2) : Math.Min(radius, barWidth / 2);
-        bar.RadiusY = horizontalBar ? Math.Min(radius, barWidth / 2) : Math.Min(radius, barHeight / 2);
+        var r = Math.Min(radius, Math.Min(barWidth, barHeight) / 2);
+        // CornerRadius order: top-left, top-right, bottom-right, bottom-left.
+        bar.CornerRadius = horizontalBar
+            ? new CornerRadius(roundStart ? r : 0, roundEnd ? r : 0, roundEnd ? r : 0, roundStart ? r : 0)
+            : new CornerRadius(roundStart ? r : 0, roundStart ? r : 0, roundEnd ? r : 0, roundEnd ? r : 0);
     }
 
     private static float MaxBand(ReadOnlySpan<float> bands)

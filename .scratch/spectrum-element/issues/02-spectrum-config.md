@@ -34,3 +34,5 @@ Core 层第七种元素类型的配置与注册面：
 
 - 已实现并通过测试。枚举/注册表/SpectrumConfig/转换器两处 switch/工厂底部居中锚点/缩放策略（条宽 ≥1 钳制）/Normalize 全部落位。
 - 偏差：Normalize 在验收标准之外额外钳制 BarCount(8~160)、Sensitivity(0.25~4)、Smoothing(0~1)——防御手改配置产生超界值；未知 Growth 由 NullTolerantEnumConverterFactory 兜底为零值 Up，Normalize 的 Enum.IsDefined 检查为纵深防御。
+
+- 条数上限 160→256（2026-09-20）：2048 点 FFT@48 kHz 在 20 Hz–16 kHz 对数跨度内约 680 个 bin，256 条仍保证低频段以外的每个频带可独占 bin。配套补齐 AutoFill 不变式的最后一环：`SpectrumVisual.ApplyConfig` 现在把元素宽度钳制到 ≥ 条数+间隙（与缩放策略同一下限）——此前仅拖拽路径有该下限，面板直接拉高条数会让默认宽度元素的条宽算出负值、整条频谱消失。

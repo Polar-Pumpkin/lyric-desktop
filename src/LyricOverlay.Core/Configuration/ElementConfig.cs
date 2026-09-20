@@ -280,9 +280,9 @@ public sealed class SpectrumConfig : ElementConfig
     public const string DefaultBaseColor = "#FFFFFFFF";
     public const string DefaultGradientColor = "#FF7FD4FF";
 
-    /// <summary>Bar counts the editor slider offers, and the bounds Normalize clamps to. Doubles so XAML sliders can bind them via x:Static.</summary>
+    /// <summary>Bar counts the editor slider offers, and the bounds Normalize clamps to. Doubles so XAML sliders can bind them via x:Static. The ceiling stays well under the ~680 FFT bins in the 20 Hz–16 kHz span (2048-point FFT at 48 kHz), so every band can still peak its own bin.</summary>
     public const double MinBarCount = 8;
-    public const double MaxBarCount = 160;
+    public const double MaxBarCount = 256;
 
     /// <summary>Sensitivity gain bounds (linear factor); 1 is unity.</summary>
     public const double MinSensitivity = 0.25;
