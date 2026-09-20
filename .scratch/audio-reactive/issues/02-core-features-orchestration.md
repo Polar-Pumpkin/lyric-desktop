@@ -26,3 +26,4 @@ Status: `ready-for-agent`
 ## Blocked by
 
 01
+- 已实现并提交（见 feature/audio-reactive 分支对应 commit）。

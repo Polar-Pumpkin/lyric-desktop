@@ -27,3 +27,4 @@ Core 层（纯 C#，零依赖）的音频特征与动效包络，不触碰音频
 ## Blocked by
 
 （无）
+- 已实现并提交（见 feature/audio-reactive 分支对应 commit）。

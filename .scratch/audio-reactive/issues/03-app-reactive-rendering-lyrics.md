@@ -32,3 +32,4 @@ App 层动效挂钩，先在歌词两个元素上试点：
 ## Blocked by
 
 02
+- 已实现并提交（见 feature/audio-reactive 分支对应 commit）。
