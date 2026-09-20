@@ -80,16 +80,39 @@ public static class ElementResizePolicy
     public const double MaxSpectrumHeight = 1000;
 
     /// <summary>
-    /// Applies a corner drag of <paramref name="deltaWidth"/>/<paramref name="deltaHeight"/>
-    /// (signed, corner already applied) to <paramref name="config"/>, mutating the size
-    /// fields per type. <paramref name="referenceHeight"/> is the element's rendered height
-    /// when the drag started, used to scale font sizes proportionally;
-    /// <paramref name="referenceWidth"/> is the rendered width at drag start, used as the
-    /// baseline when a width-resizable type has no explicit width yet. Returns the amount
-    /// the element's top-left must move; zero means that axis stays anchored.
+    /// One-shot resize of a single config: reads the size baselines from
+    /// <paramref name="config"/> itself and writes the resized values back into it.
+    /// Callers driving a drag gesture must use the two-instance overload instead —
+    /// feeding this one the cumulative pointer delta more than once compounds the
+    /// resize, because the baseline has already been mutated by the previous call.
     /// </summary>
     public static (double ShiftX, double ShiftY) ApplyResize(
         ElementConfig config,
+        ResizeCorner corner,
+        double deltaWidth,
+        double deltaHeight,
+        double referenceHeight,
+        double referenceWidth = 0)
+        => ApplyResize(config, config, corner, deltaWidth, deltaHeight, referenceHeight, referenceWidth);
+
+    /// <summary>
+    /// Applies a corner drag of <paramref name="deltaWidth"/>/<paramref name="deltaHeight"/>
+    /// (signed, accumulated from the drag start, corner already applied), reading the
+    /// size baselines from the frozen <paramref name="baseline"/> snapshot and writing
+    /// the resized values into <paramref name="target"/>. Both must be the same concrete
+    /// config type; <paramref name="baseline"/> is left untouched. Because the result is
+    /// a pure function of the cumulative delta, repeated calls with the same delta are
+    /// idempotent — this is what keeps the dragged corner under the pointer across the
+    /// many mouse-move events of one drag. <paramref name="referenceHeight"/> is the
+    /// element's rendered height when the drag started, used to scale font sizes
+    /// proportionally; <paramref name="referenceWidth"/> is the rendered width at drag
+    /// start, used as the baseline when a width-resizable type has no explicit width
+    /// yet. Returns how far the element's top-left must move from its drag-start
+    /// position; zero means that axis stays anchored.
+    /// </summary>
+    public static (double ShiftX, double ShiftY) ApplyResize(
+        ElementConfig baseline,
+        ElementConfig target,
         ResizeCorner corner,
         double deltaWidth,
         double deltaHeight,
@@ -99,12 +122,13 @@ public static class ElementResizePolicy
         var isLeft = corner is ResizeCorner.TopLeft or ResizeCorner.BottomLeft;
         var isTop = corner is ResizeCorner.TopLeft or ResizeCorner.TopRight;
 
-        switch (config)
+        switch (target)
         {
             case CoverConfig cover:
             {
-                var baselineWidth = cover.Width > 0 ? cover.Width : CoverConfig.DefaultCoverSize;
-                var baselineHeight = cover.Height > 0 ? cover.Height : CoverConfig.DefaultCoverSize;
+                var from = (CoverConfig)baseline;
+                var baselineWidth = from.Width > 0 ? from.Width : CoverConfig.DefaultCoverSize;
+                var baselineHeight = from.Height > 0 ? from.Height : CoverConfig.DefaultCoverSize;
                 var width = MathUtils.Clamp(baselineWidth + deltaWidth, MinCoverSize, MaxCoverSize);
                 var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinCoverSize, MaxCoverSize);
                 cover.Width = width;
@@ -116,10 +140,11 @@ public static class ElementResizePolicy
             {
                 // AutoFill sizing: width and height are free, but the width may never
                 // shrink below one pixel per bar (plus gaps) so every band stays visible.
-                var minWidth = spectrum.BarCount + Math.Max(0, spectrum.BarCount - 1) * spectrum.Gap;
+                var from = (SpectrumConfig)baseline;
+                var minWidth = from.BarCount + Math.Max(0, from.BarCount - 1) * from.Gap;
                 var floor = Math.Max(MinSpectrumWidth, minWidth);
-                var baselineWidth = spectrum.Width;
-                var baselineHeight = spectrum.Height;
+                var baselineWidth = from.Width;
+                var baselineHeight = from.Height;
                 var width = MathUtils.Clamp(baselineWidth + deltaWidth, floor, MaxSpectrumWidth);
                 var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinSpectrumHeight, MaxSpectrumHeight);
                 spectrum.Width = width;
@@ -132,46 +157,49 @@ public static class ElementResizePolicy
 
             case RatioDisplayConfig ratio when ratio.Style == RatioDisplayStyle.Ring:
             {
-                var baseline = ratio.RingDiameter;
-                var diameter = MathUtils.Clamp(baseline + deltaWidth, MinRingDiameter, MaxRingDiameter);
+                var baselineDiameter = ((RatioDisplayConfig)baseline).RingDiameter;
+                var diameter = MathUtils.Clamp(baselineDiameter + deltaWidth, MinRingDiameter, MaxRingDiameter);
                 ratio.RingDiameter = diameter;
-                return (isLeft ? baseline - diameter : 0, isTop ? baseline - diameter : 0);
+                return (isLeft ? baselineDiameter - diameter : 0, isTop ? baselineDiameter - diameter : 0);
             }
 
             case RatioDisplayConfig ratio:
             {
-                var baseline = ratio.BarWidth;
-                var width = MathUtils.Clamp(baseline + deltaWidth, MinBarWidth, MaxBarWidth);
+                var baselineBar = ((RatioDisplayConfig)baseline).BarWidth;
+                var width = MathUtils.Clamp(baselineBar + deltaWidth, MinBarWidth, MaxBarWidth);
                 ratio.BarWidth = width;
-                return (isLeft ? baseline - width : 0, 0);
+                return (isLeft ? baselineBar - width : 0, 0);
             }
 
             case VerticalLyricsConfig lyrics:
             {
-                var baseline = lyrics.MaxWidth;
-                var width = MathUtils.Clamp(baseline + deltaWidth, MinMaxWidth, MaxMaxWidth);
+                var from = (VerticalLyricsConfig)baseline;
+                var baselineWidth = from.MaxWidth;
+                var width = MathUtils.Clamp(baselineWidth + deltaWidth, MinMaxWidth, MaxMaxWidth);
                 lyrics.MaxWidth = width;
 
-                var baselineHeight = lyrics.Height > 0 ? lyrics.Height : VerticalLyricsConfig.DefaultViewportHeight;
+                var baselineHeight = from.Height > 0 ? from.Height : VerticalLyricsConfig.DefaultViewportHeight;
                 var height = MathUtils.Clamp(baselineHeight + deltaHeight, MinViewportHeight, MaxViewportHeight);
                 lyrics.Height = height;
-                return (isLeft ? baseline - width : 0, isTop ? baselineHeight - height : 0);
+                return (isLeft ? baselineWidth - width : 0, isTop ? baselineHeight - height : 0);
             }
 
             case KaraokeLineConfig karaoke:
             {
-                var baseline = karaoke.MaxWidth;
-                var width = MathUtils.Clamp(baseline + deltaWidth, MinMaxWidth, MaxMaxWidth);
+                var from = (KaraokeLineConfig)baseline;
+                var baselineWidth = from.MaxWidth;
+                var width = MathUtils.Clamp(baselineWidth + deltaWidth, MinMaxWidth, MaxMaxWidth);
                 karaoke.MaxWidth = width;
-                return (isLeft ? baseline - width : 0, ScaleFontTopShift(karaoke, deltaHeight, referenceHeight, isTop));
+                return (isLeft ? baselineWidth - width : 0, ScaleFontTopShift(from, karaoke, deltaHeight, referenceHeight, isTop));
             }
 
             case TitleArtistConfig title:
             {
-                var baseline = title.Width > 0 ? title.Width : referenceWidth;
-                var width = MathUtils.Clamp(baseline + deltaWidth, MinTitleWidth, MaxTitleWidth);
+                var from = (TitleArtistConfig)baseline;
+                var baselineWidth = from.Width > 0 ? from.Width : referenceWidth;
+                var width = MathUtils.Clamp(baselineWidth + deltaWidth, MinTitleWidth, MaxTitleWidth);
                 title.Width = width;
-                return (isLeft ? baseline - width : 0, ScaleFontTopShift(title, deltaHeight, referenceHeight, isTop));
+                return (isLeft ? baselineWidth - width : 0, ScaleFontTopShift(from, title, deltaHeight, referenceHeight, isTop));
             }
 
             default:
@@ -180,15 +208,16 @@ public static class ElementResizePolicy
     }
 
     /// <summary>
-    /// Scales the config's font size by the height delta and returns how far the top edge
-    /// must move so top corners keep the pointer on the region corner: the font delta in
-    /// DIPs, so the region grows/falls with the text rather than staying put.
+    /// Scales the target's font size from the baseline font by the height delta and
+    /// returns how far the top edge must move from its drag-start position so top
+    /// corners keep the pointer on the region corner: the font delta in DIPs, so the
+    /// region grows/falls with the text rather than staying put.
     /// </summary>
-    private static double ScaleFontTopShift(TextElementConfig config, double deltaHeight, double referenceHeight, bool isTop)
+    private static double ScaleFontTopShift(TextElementConfig baseline, TextElementConfig target, double deltaHeight, double referenceHeight, bool isTop)
     {
-        var oldFont = config.FontSize;
-        config.FontSize = ScaleFont(oldFont, deltaHeight, referenceHeight);
-        return isTop ? oldFont - config.FontSize : 0;
+        var startFont = baseline.FontSize;
+        target.FontSize = ScaleFont(startFont, deltaHeight, referenceHeight);
+        return isTop ? startFont - target.FontSize : 0;
     }
 
     private static double ScaleFont(double fontSize, double deltaHeight, double referenceHeight)

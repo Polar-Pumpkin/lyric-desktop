@@ -66,9 +66,8 @@ public abstract class OverlayVisual
 
     private bool _resizing;
     private Point _resizeStart;
-    private double _resizeStartHeight;
-    private double _resizeStartWidth;
     private ResizeCorner _resizeCorner;
+    private ElementResizeGesture? _resizeGesture;
 
     protected OverlayVisual(ElementConfig config, Canvas canvas, Action onLayoutChanged)
     {
@@ -425,6 +424,37 @@ public abstract class OverlayVisual
             PositionAnchorsToAlignment ? AnchorFraction : 0);
         Config.X = Clamp(x, 0, Math.Max(0, _canvas.ActualWidth - 1));
         Config.Y = Clamp(y, 0, Math.Max(0, _canvas.ActualHeight - 1));
+        ApplyConfig();
+    }
+
+    /// <summary>
+    /// Applies a quick size preset (see <see cref="ElementSizePolicy"/>): stretches the
+    /// type's size parameters to the canvas span and pins the element to the edge it
+    /// fills — the left edge for a horizontal fill (the alignment anchor itself for
+    /// anchored types), the top edge for a vertical fill. No-op for types without a
+    /// matching dimension.
+    /// </summary>
+    public void ApplySizePreset(ElementSizePreset preset)
+    {
+        if (_canvas.ActualWidth <= 0 || _canvas.ActualHeight <= 0
+            || !ElementSizePolicy.IsSupported(Config, preset))
+        {
+            return;
+        }
+
+        ElementSizePolicy.Apply(Config, preset, _canvas.ActualWidth, _canvas.ActualHeight);
+        if (preset is ElementSizePreset.FillHorizontal or ElementSizePreset.FillBoth)
+        {
+            Config.X = PositionAnchorsToAlignment ? AnchorFraction * _canvas.ActualWidth : 0;
+        }
+
+        if (preset is ElementSizePreset.FillVertical or ElementSizePreset.FillBoth)
+        {
+            Config.Y = 0;
+        }
+
+        Config.X = Clamp(Config.X, MinAnchorX(), MaxAnchorX());
+        Config.Y = Clamp(Config.Y, 0, Math.Max(0, _canvas.ActualHeight - 1));
         ApplyConfig();
     }
 
@@ -804,15 +834,17 @@ public abstract class OverlayVisual
         _resizing = true;
         _resizeCorner = corner;
         _resizeStart = e.GetPosition(_canvas);
-        _resizeStartHeight = Root.ActualHeight;
-        _resizeStartWidth = Root.ActualWidth;
+        _resizeGesture = new ElementResizeGesture();
+        _resizeGesture.Start(
+            Config, corner, PositionAnchorsToAlignment, AnchorFraction,
+            Config.X, Config.Y, Root.ActualHeight, Root.ActualWidth);
         EditGestureStarted?.Invoke(this, EventArgs.Empty);
         Root.CaptureMouse();
     }
 
     private void ContinueResize(MouseEventArgs e)
     {
-        if (!_resizing || e.LeftButton != MouseButtonState.Pressed)
+        if (!_resizing || _resizeGesture is null || e.LeftButton != MouseButtonState.Pressed)
         {
             return;
         }
@@ -828,36 +860,9 @@ public abstract class OverlayVisual
             _ => (-dx, -dy),
         };
 
-        double shiftX;
-        double shiftY;
-        if (PositionAnchorsToAlignment)
-        {
-            var anchor = AnchorFraction;
-            var isLeft = _resizeCorner is ResizeCorner.TopLeft or ResizeCorner.BottomLeft;
-            var scale = (anchor == 0 && isLeft) || (anchor == 1 && !isLeft)
-                ? 1.0
-                : isLeft
-                    ? 1.0 / anchor
-                    : 1.0 / (1.0 - anchor);
-            var (sx, sy) = ElementResizePolicy.ApplyResize(
-                Config, _resizeCorner, dw * scale, dh, _resizeStartHeight, _resizeStartWidth);
-            shiftX = anchor == 0 && isLeft
-                ? sx
-                : anchor == 1 && !isLeft
-                    ? dw
-                    : 0;
-            shiftY = sy;
-        }
-        else
-        {
-            (shiftX, shiftY) = ElementResizePolicy.ApplyResize(
-                Config, _resizeCorner, dw, dh, _resizeStartHeight, _resizeStartWidth);
-        }
-
-        var x = Clamp(Config.X + shiftX, MinAnchorX(), MaxAnchorX());
-        var y = Clamp(Config.Y + shiftY, 0, Math.Max(0, _canvas.ActualHeight - 1));
-        Config.X = x;
-        Config.Y = y;
+        var (x, y) = _resizeGesture.Update(Config, dw, dh);
+        Config.X = Clamp(x, MinAnchorX(), MaxAnchorX());
+        Config.Y = Clamp(y, 0, Math.Max(0, _canvas.ActualHeight - 1));
         ApplyConfig();
     }
 
@@ -869,6 +874,7 @@ public abstract class OverlayVisual
         }
 
         _resizing = false;
+        _resizeGesture = null;
         HideGuides();
         Root.ReleaseMouseCapture();
         EditGestureEnded?.Invoke(this, EventArgs.Empty);
