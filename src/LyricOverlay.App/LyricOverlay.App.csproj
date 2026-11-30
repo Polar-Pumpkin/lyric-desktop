@@ -18,4 +18,8 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="LyricOverlay.App.Tests" />
+  </ItemGroup>
+
 </Project>

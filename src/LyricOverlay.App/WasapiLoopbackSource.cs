@@ -4,6 +4,12 @@ using LyricOverlay.Core.Spectrum;
 
 namespace LyricOverlay.App;
 
+/// <summary>A disposable capture-session handle; the seam that keeps CaptureLoop's
+/// session lifecycle testable without WASAPI (substituted by the test assembly).</summary>
+internal interface ICaptureSession : IDisposable
+{
+}
+
 /// <summary>
 /// Windows WASAPI loopback capture of the default render endpoint's system mix — the
 /// spectrum element's data source per ADR 0002. Hand-written COM interop (zero NuGet
@@ -45,6 +51,11 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
     private long _appendedTotal;
     private long _lastFftTotal;
 
+    // Test seams (null in production): the test assembly substitutes the device-open
+    // and packet-drain steps so CaptureLoop's lifecycle runs without WASAPI.
+    internal Func<ICaptureSession?>? OpenDeviceOverride;
+    internal Action<ICaptureSession>? RunSessionOverride;
+
     public SpectrumFrame? Latest => Volatile.Read(ref _latest);
 
     public bool IsRunning => Volatile.Read(ref _running);
@@ -68,7 +79,8 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
                 }
             }
 
-            if (!TryOpenDevice(out var session))
+            var session = TryOpenDevice();
+            if (session is null)
             {
                 return false;
             }
@@ -98,9 +110,17 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
         }
     }
 
-    /// <summary>Opens the default render endpoint for loopback capture on the calling thread.</summary>
-    private bool TryOpenDevice(out CaptureSession session)
+    /// <summary>
+    /// Opens the default render endpoint for loopback capture on the calling thread.
+    /// Null when no usable device; the caller must treat null as "session disposed".
+    /// </summary>
+    private ICaptureSession? TryOpenDevice()
     {
+        if (OpenDeviceOverride is not null)
+        {
+            return OpenDeviceOverride();
+        }
+
         IMMDevice? device = null;
         object? clientObject = null;
         object? captureObject = null;
@@ -120,8 +140,7 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
             var format = Marshal.PtrToStructure<WAVEFORMATEX>(formatPointer);
             if (!IsSupportedFormat(format, formatPointer, out var isFloat))
             {
-                session = null!;
-                return false;
+                return null;
             }
 
             var sessionGuid = Guid.Empty;
@@ -141,15 +160,14 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
             // Ownership of the client/capture RCWs transfers to the session, which
             // releases them in Dispose. Releasing here (the volume provider's pattern)
             // would disconnect the RCWs the capture thread keeps using all session long.
-            session = new CaptureSession(deviceId, clientObject, captureObject, format.nChannels, (int)format.nSamplesPerSec, isFloat);
+            var session = new CaptureSession(deviceId, clientObject, captureObject, format.nChannels, (int)format.nSamplesPerSec, isFloat);
             clientObject = null;
             captureObject = null;
-            return true;
+            return session;
         }
         catch (Exception e) when (e is COMException or InvalidCastException or NullReferenceException)
         {
-            session = null!;
-            return false;
+            return null;
         }
         finally
         {
@@ -209,14 +227,33 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
         return false;
     }
 
+    /// <summary>
+    /// Test entry: runs the real capture loop against a substitute session. Sets the
+    /// running flag the way <see cref="TryStart"/> does, so the assertion that the loop
+    /// clears it on exit is meaningful rather than vacuously true.
+    /// </summary>
+    internal void RunCaptureLoopForTests(ICaptureSession session)
+    {
+        Volatile.Write(ref _running, true);
+        CaptureLoop(session);
+    }
+
     private void CaptureLoop(object? state)
     {
-        var session = (CaptureSession)state!;
+        var session = (ICaptureSession)state!;
         try
         {
             while (!Volatile.Read(ref _stopRequested))
             {
-                RunSession(session);
+                if (RunSessionOverride is not null)
+                {
+                    RunSessionOverride(session);
+                }
+                else
+                {
+                    RunSession((CaptureSession)session);
+                }
+
                 if (Volatile.Read(ref _stopRequested))
                 {
                     break;
@@ -225,7 +262,8 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
                 // The device changed (or the session died): reopen on the new default.
                 session.Dispose();
                 ResetBuffer();
-                if (!TryOpenDevice(out session))
+                session = TryOpenDevice();
+                if (session is null)
                 {
                     // No usable device; surface as not-running so the monitor's
                     // backoff retries until one shows up.
@@ -234,9 +272,19 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
                 }
             }
         }
+        catch (Exception e)
+        {
+            // An exception escaping the capture thread is fatal to the process — an
+            // unhandled exception terminates the app on any thread (crash dump 58668).
+            // Surface it as not-running so the monitor's backoff retries instead.
+            Debug.WriteLine($"Spectrum capture loop failed: {e}");
+            Volatile.Write(ref _latest, null);
+        }
         finally
         {
-            session.Dispose();
+            // Null when the reopen failed: the old session was already disposed
+            // above, and TryOpenDevice left nothing behind.
+            session?.Dispose();
             Volatile.Write(ref _running, false);
         }
     }
@@ -431,10 +479,11 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
     /// One open capture against one device; owns the client/capture RCWs and disposes
     /// them whenever the loop reopens or exits.
     /// </summary>
-    private sealed class CaptureSession : IDisposable
+    private sealed class CaptureSession : ICaptureSession
     {
         private readonly object _clientObject;
         private readonly object _captureObject;
+        private bool _disposed;
 
         public CaptureSession(string deviceId, object clientObject, object captureObject, int channels, int sampleRate, bool isFloat)
         {
@@ -457,6 +506,15 @@ public sealed class WasapiLoopbackSource : ISpectrumSource
 
         public void Dispose()
         {
+            // Idempotent: the loop disposes the old session explicitly on reopen, and
+            // the finally may dispose it again if TryOpenDevice throws (not just null).
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+
             try
             {
                 Client.Stop();
