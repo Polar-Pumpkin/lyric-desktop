@@ -23,7 +23,7 @@ public sealed class PollOrchestratorTests : IDisposable
         var tracker = new ProgressTracker(_clock);
         var resolver = new LyricsResolver(cache, new NeteaseLyricsClient(http), new LrclibLyricsClient(http));
         return new PollOrchestrator(
-            new PlayerApiClient(http), tracker, resolver, _clock, durationToSecondsScale: 0.001);
+            new PlayerApiClient(http), tracker, resolver, _clock);
     }
 
     private PlayerPoll Poll(string? trackId, double position = 10, double duration = 2000, string title = "歌")

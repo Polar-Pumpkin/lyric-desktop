@@ -695,6 +695,38 @@
                                 VerticalAlignment="Center" ValueChanged="DynamicsPulseSlider_ValueChanged" />
                     </DockPanel>
 
+                    <Separator Margin="0,12,0,2" />
+                    <TextBlock Text="YesPlayMusic 连接" FontSize="13" FontWeight="Bold" Foreground="White"
+                               ToolTip="YesPlayMusic 3.0 起移除了旧版 27232 API，改用本地 MCP 服务；自动模式会先尝试旧版，再回退到 MCP" />
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBlock Text="连接方式" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
+                        <ComboBox x:Name="PlayerModeCombo" HorizontalAlignment="Stretch"
+                                  SelectionChanged="PlayerModeCombo_SelectionChanged">
+                            <ComboBoxItem Content="自动（推荐）" IsSelected="True" />
+                            <ComboBoxItem Content="旧版 API（0.4.x）" />
+                            <ComboBoxItem Content="MCP（3.0）" />
+                        </ComboBox>
+                    </DockPanel>
+
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBlock Text="MCP 端口" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                   ToolTip="YesPlayMusic 设置 → MCP 中的本地服务端口，默认 18888" />
+                        <TextBox x:Name="McpPortBox" Width="70" HorizontalAlignment="Left" TextAlignment="Right"
+                                 LostFocus="McpPortBox_LostFocus" />
+                        <Button x:Name="TestPlayerConnectionButton" Content="测试连接" Padding="10,2" Margin="8,0,0,0"
+                                Click="TestPlayerConnection_Click" />
+                    </DockPanel>
+
+                    <DockPanel Margin="0,8,0,0">
+                        <TextBlock Text="MCP 令牌" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD"
+                                   ToolTip="仅当 YesPlayMusic 的 MCP 设置启用了访问认证时需要" />
+                        <TextBox x:Name="McpTokenBox" HorizontalAlignment="Stretch"
+                                 LostFocus="McpTokenBox_LostFocus" />
+                    </DockPanel>
+
+                    <TextBlock x:Name="PlayerConnectionStatus" FontSize="11" Foreground="#CCCCCC"
+                               TextWrapping="Wrap" Margin="72,4,0,0" />
+
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <TextBlock Text="开机自启" Width="72" VerticalAlignment="Center" Foreground="#DDDDDD" />
                         <CheckBox x:Name="AutoStartCheck" VerticalAlignment="Center"

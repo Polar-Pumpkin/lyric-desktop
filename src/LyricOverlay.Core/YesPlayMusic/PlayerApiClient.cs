@@ -11,7 +11,7 @@ namespace LyricOverlay.Core.YesPlayMusic;
 /// poll with a null <see cref="PlayerPoll.TrackId"/>. The HttpClient is provided by
 /// <see cref="HttpClientFactory"/> (base address + timeout applied there once).
 /// </summary>
-public sealed class PlayerApiClient
+public sealed class PlayerApiClient : IPlayerPollSource
 {
     public const string DefaultBaseAddress = "http://127.0.0.1:27232";
 
@@ -20,6 +20,12 @@ public sealed class PlayerApiClient
     private readonly HttpClient _http;
 
     public PlayerApiClient(HttpClient http) => _http = http;
+
+    /// <inheritdoc />
+    public PlayerSourceStatus Status { get; private set; } = PlayerSourceStatus.NotRunning;
+
+    /// <inheritdoc />
+    public PlayerScales Scales => PlayerScales.LegacyApi;
 
     public async Task<PlayerPoll?> GetPlayerAsync(CancellationToken cancellationToken)
     {
@@ -30,22 +36,28 @@ public sealed class PlayerApiClient
             using var response = await _http.GetAsync("/player", cts.Token);
             if (!response.IsSuccessStatusCode)
             {
+                Status = PlayerSourceStatus.NotRunning;
                 return null;
             }
 
             var json = await response.Content.ReadAsStringAsync(cts.Token);
-            return Parse(json);
+            var poll = Parse(json);
+            Status = poll is null ? PlayerSourceStatus.Error : PlayerSourceStatus.Connected;
+            return poll;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            Status = PlayerSourceStatus.NotRunning;
             return null;
         }
         catch (HttpRequestException)
         {
+            Status = PlayerSourceStatus.NotRunning;
             return null;
         }
         catch (JsonException)
         {
+            Status = PlayerSourceStatus.Error;
             return null;
         }
     }

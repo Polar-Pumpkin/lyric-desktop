@@ -228,6 +228,10 @@ public partial class EditorWindow : Window
         DynamicsBreathSlider.Value = config.Dynamics.BreathWeight;
         DynamicsPulseSlider.Value = config.Dynamics.PulseWeight;
         AutoStartCheck.IsChecked = config.AutoStart;
+        PlayerModeCombo.SelectedIndex = (int)config.YesPlayMusicMode;
+        McpPortBox.Text = config.YesPlayMusicMcpPort.ToString();
+        McpTokenBox.Text = config.YesPlayMusicMcpToken;
+        PlayerConnectionStatus.Text = "";
         _loadingSettings = false;
     }
 }

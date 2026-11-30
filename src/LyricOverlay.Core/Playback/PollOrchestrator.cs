@@ -12,16 +12,16 @@ namespace LyricOverlay.Core.Playback;
 /// </summary>
 public sealed class PollOrchestrator
 {
-    private readonly PlayerApiClient _client;
+    private readonly IPlayerPollSource _source;
     private readonly ProgressTracker _tracker;
     private readonly LyricsResolver _lyricsResolver;
     private readonly IClock _clock;
-    private readonly double _durationToSecondsScale;
 
     private CancellationTokenSource? _cts;
     private bool _initialPolled;
     private bool _ypmAvailable;
     private PlayerPoll? _lastPoll;
+    private PlayerScales _lastPollScales = PlayerScales.LegacyApi;
     private string? _lyricsTrackId;
     private bool _manualApplied;
 
@@ -43,20 +43,21 @@ public sealed class PollOrchestrator
 
     public bool HasTrack => _lastPoll?.TrackId is not null;
 
+    /// <summary>Why the last poll did or did not yield a snapshot; used for availability messages.</summary>
+    public PlayerSourceStatus SourceStatus => _source.Status;
+
     public CancellationToken PollingToken => _cts?.Token ?? CancellationToken.None;
 
     public PollOrchestrator(
-        PlayerApiClient client,
+        IPlayerPollSource source,
         ProgressTracker tracker,
         LyricsResolver lyricsResolver,
-        IClock clock,
-        double durationToSecondsScale)
+        IClock clock)
     {
-        _client = client;
+        _source = source;
         _tracker = tracker;
         _lyricsResolver = lyricsResolver;
         _clock = clock;
-        _durationToSecondsScale = durationToSecondsScale;
     }
 
     public void StartPolling() => _cts = new CancellationTokenSource();
@@ -72,7 +73,7 @@ public sealed class PollOrchestrator
     /// Lyrics resolution, when started, runs without blocking the poll cadence.</summary>
     public async Task PollLoopTickAsync(CancellationToken ct)
     {
-        var poll = await _client.GetPlayerAsync(ct);
+        var poll = await _source.GetPlayerAsync(ct);
         _ = HandlePollAsync(poll);
     }
 
@@ -94,7 +95,7 @@ public sealed class PollOrchestrator
             _ypmAvailable = false;
             _lastPoll = null;
             AvailabilityChanged?.Invoke(this, false);
-            BalloonRequested?.Invoke(this, "YesPlayMusic 未运行，歌词元素已隐藏");
+            BalloonRequested?.Invoke(this, DescribeUnavailable());
             return Task.CompletedTask;
         }
 
@@ -106,18 +107,17 @@ public sealed class PollOrchestrator
             BalloonRequested?.Invoke(this, "YesPlayMusic 已连接");
         }
 
-        var snapshot = new PlaybackSnapshot(poll.TrackId, poll.PositionRaw, _clock.MonotonicMs);
-        var update = _tracker.Update(snapshot);
+        var snapshot = new PlaybackSnapshot(poll.TrackKey, poll.PositionRaw, _clock.MonotonicMs);
+        var update = _tracker.Update(snapshot, poll.IsPlaying);
         if (update.TrackChanged || recovered)
         {
             return ApplyTrackAsync(poll);
         }
 
-        if (poll.TrackId is not null)
-        {
-            _lastPoll = poll;
-        }
-
+        // MCP reports "connected but nothing playing" as a non-null poll with a null track id;
+        // storing it (rather than keeping the previous track) lets the UI clear stale content.
+        _lastPoll = poll;
+        _lastPollScales = _source.Scales;
         return Task.CompletedTask;
     }
 
@@ -134,14 +134,14 @@ public sealed class PollOrchestrator
             return "当前没有播放曲目，无法应用歌词";
         }
 
-        var document = _lyricsResolver.ApplyManualLyrics(poll.TrackId, lrcText, DateTime.UtcNow);
+        var document = _lyricsResolver.ApplyManualLyrics(poll.TrackKey!, lrcText, DateTime.UtcNow);
         if (document is null)
         {
             return "歌词无效：未找到带时间戳的行";
         }
 
         _manualApplied = true;
-        _lyricsTrackId = poll.TrackId;
+        _lyricsTrackId = poll.TrackKey;
         LyricsApplied?.Invoke(this, document);
         return $"已应用到「{poll.Title}」";
     }
@@ -152,11 +152,14 @@ public sealed class PollOrchestrator
 
     /// <summary>Current track duration in seconds (0 when unknown or nothing playing).</summary>
     public double CurrentDurationSeconds
-        => _lastPoll is null ? 0 : _lastPoll.DurationRaw * _durationToSecondsScale;
+        => _lastPoll is null ? 0 : _lastPoll.DurationRaw * _lastPollScales.DurationToSeconds;
 
     private Task ApplyTrackAsync(PlayerPoll poll)
     {
         _lastPoll = poll;
+        // Cache the scale alongside the poll: AutoPlayerPollSource may switch backends
+        // (ms-based legacy vs seconds-based MCP) before the next successful poll.
+        _lastPollScales = _source.Scales;
         TrackApplied?.Invoke(this, poll);
 
         if (poll.TrackId is null)
@@ -165,18 +168,19 @@ public sealed class PollOrchestrator
         }
 
         var artistText = string.Join(" / ", poll.Artists);
-        return ResolveLyricsAsync(new LyricsTrack(poll.TrackId, poll.Title, artistText));
+        return ResolveLyricsAsync(new LyricsTrack(poll.TrackId, poll.Title, artistText, poll.Source));
     }
 
     private async Task ResolveLyricsAsync(LyricsTrack track)
     {
-        _lyricsTrackId = track.TrackId;
+        var lyricsKey = track.CacheKey;
+        _lyricsTrackId = lyricsKey;
         _manualApplied = false;
         var ct = PollingToken;
         try
         {
             var resolution = await _lyricsResolver.ResolveAsync(track, DateTime.UtcNow, ct);
-            if (ct.IsCancellationRequested || _lyricsTrackId != track.TrackId || _manualApplied)
+            if (ct.IsCancellationRequested || _lyricsTrackId != lyricsKey || _manualApplied)
             {
                 return;
             }
@@ -206,4 +210,14 @@ public sealed class PollOrchestrator
             }
         }
     }
+
+    private string DescribeUnavailable() => _source.Status switch
+    {
+        PlayerSourceStatus.Unauthorized =>
+            "YesPlayMusic 3.0 需要访问令牌：请在 设置 → MCP 填写 Token 后重试",
+        PlayerSourceStatus.Error =>
+            "已连接 YesPlayMusic，但读取播放状态失败；3.0 需在 设置 → MCP 开启本地服务（默认 18888）",
+        _ =>
+            "YesPlayMusic 未运行，歌词元素已隐藏；3.0 需在 设置 → MCP 开启本地服务（默认 18888）",
+    };
 }

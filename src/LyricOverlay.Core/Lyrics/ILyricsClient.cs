@@ -11,6 +11,9 @@ public enum LyricsFetchStatus
 
     /// <summary>The source could not be reached or returned an unusable response; transient, retry later.</summary>
     Failed,
+
+    /// <summary>This source does not apply to the track (e.g. the MCP lyric tool for a legacy track); not a failure.</summary>
+    NotApplicable,
 }
 
 /// <summary>Result of a lyrics source lookup.</summary>
@@ -25,6 +28,8 @@ public sealed record LyricsFetchResult(LyricsFetchStatus Status, string LrcText,
     public static LyricsFetchResult NoLyrics => new(LyricsFetchStatus.NoLyrics, "", "");
 
     public static LyricsFetchResult Failed => new(LyricsFetchStatus.Failed, "", "");
+
+    public static LyricsFetchResult NotApplicable => new(LyricsFetchStatus.NotApplicable, "", "");
 }
 
 /// <summary>

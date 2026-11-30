@@ -1,8 +1,10 @@
+using LyricOverlay.Core.YesPlayMusic;
+
 namespace LyricOverlay.Core.Configuration;
 
 public sealed class AppConfig
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public int Version { get; set; } = CurrentVersion;
     public List<ElementConfig> Elements { get; set; } = new();
@@ -41,6 +43,18 @@ public sealed class AppConfig
 
     /// <summary>Global: whether the app starts with Windows (registry Run key). Default off.</summary>
     public bool AutoStart { get; set; }
+
+    /// <summary>
+    /// Which YesPlayMusic backend to talk to. <see cref="YesPlayMusic.YesPlayMusicMode.Auto"/>
+    /// tries the legacy 0.4.x API and falls back to the 3.0 MCP server.
+    /// </summary>
+    public YesPlayMusicMode YesPlayMusicMode { get; set; } = LyricOverlay.Core.YesPlayMusic.YesPlayMusicMode.Auto;
+
+    /// <summary>Port of the YesPlayMusic 3.0 MCP server (设置 → MCP), default 18888.</summary>
+    public int YesPlayMusicMcpPort { get; set; } = 18888;
+
+    /// <summary>Bearer token for the MCP server; empty unless authentication was enabled.</summary>
+    public string YesPlayMusicMcpToken { get; set; } = "";
 
     /// <summary>Global: audio-reactive dynamics master settings (breath/pulse intensity and weights).</summary>
     public DynamicsConfig Dynamics { get; set; } = new();

@@ -4,6 +4,8 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using LyricOverlay.Core.Configuration;
+using LyricOverlay.Core.YesPlayMusic;
+using LyricOverlay.Core.YesPlayMusic.Mcp;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using CheckBox = System.Windows.Controls.CheckBox;
 using TextBox = System.Windows.Controls.TextBox;
@@ -1255,6 +1257,102 @@ public partial class EditorWindow
         }
 
         _host.SetPreviewBackdrop(PreviewBackgroundCombo.SelectedIndex);
+    }
+
+    // ------------------------------------------------------------------
+    // YesPlayMusic connection (legacy API vs 3.0 MCP)
+    // ------------------------------------------------------------------
+
+    private void PlayerModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingSettings || PlayerModeCombo.SelectedIndex < 0)
+        {
+            return;
+        }
+
+        var mode = PlayerModeCombo.SelectedIndex switch
+        {
+            1 => YesPlayMusicMode.Legacy,
+            2 => YesPlayMusicMode.Mcp,
+            _ => YesPlayMusicMode.Auto,
+        };
+        if (_host.Config.YesPlayMusicMode == mode)
+        {
+            return;
+        }
+
+        _host.PushUndoSnapshot("player-mode");
+        _host.Config.YesPlayMusicMode = mode;
+        _host.SaveConfig();
+        PlayerConnectionStatus.Text = "";
+    }
+
+    private void McpPortBox_LostFocus(object sender, RoutedEventArgs e) => CommitMcpSettings();
+
+    private void McpTokenBox_LostFocus(object sender, RoutedEventArgs e) => CommitMcpSettings();
+
+    /// <summary>Commits the port/token boxes; false when the port is invalid (nothing saved).</summary>
+    private bool CommitMcpSettings()
+    {
+        if (_loadingSettings)
+        {
+            return true;
+        }
+
+        if (!int.TryParse(McpPortBox.Text.Trim(), out var port) || port is < 1 or > 65535)
+        {
+            PlayerConnectionStatus.Text = "MCP 端口必须是 1~65535 之间的数字";
+            McpPortBox.Text = _host.Config.YesPlayMusicMcpPort.ToString();
+            return false;
+        }
+
+        var token = McpTokenBox.Text.Trim();
+        if (port == _host.Config.YesPlayMusicMcpPort && token == _host.Config.YesPlayMusicMcpToken)
+        {
+            return true;
+        }
+
+        _host.PushUndoSnapshot("mcp-settings");
+        _host.Config.YesPlayMusicMcpPort = port;
+        _host.Config.YesPlayMusicMcpToken = token;
+        _host.SaveConfig();
+        PlayerConnectionStatus.Text = "";
+        return true;
+    }
+
+    private async void TestPlayerConnection_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CommitMcpSettings())
+        {
+            return;
+        }
+
+        TestPlayerConnectionButton.IsEnabled = false;
+        PlayerConnectionStatus.Text = "正在检测…";
+        try
+        {
+            var health = await _host.McpClient.ProbeHealthAsync(CancellationToken.None);
+            if (health != McpHealth.Ok)
+            {
+                PlayerConnectionStatus.Text = health == McpHealth.NotYesPlayMusic
+                    ? "该端口有服务响应，但不是 YesPlayMusic 的 MCP 服务"
+                    : "端口未监听：请启动 YesPlayMusic 3.0，并在 设置 → MCP 开启本地服务";
+                return;
+            }
+
+            var result = await _host.McpClient.CallToolAsync("get_now_playing", null, CancellationToken.None);
+            PlayerConnectionStatus.Text = result.Outcome switch
+            {
+                McpToolOutcome.Success => "已连接：MCP 服务正常，可以读取播放状态",
+                McpToolOutcome.Unauthorized => "服务要求访问令牌：请在 YesPlayMusic 设置 → MCP 复制令牌填入上方",
+                McpToolOutcome.ToolError => $"已连接，但读取播放状态失败：{result.Error ?? "未知错误"}",
+                _ => "连接中断：请确认 YesPlayMusic 正在运行后重试",
+            };
+        }
+        finally
+        {
+            TestPlayerConnectionButton.IsEnabled = true;
+        }
     }
 
     // ------------------------------------------------------------------

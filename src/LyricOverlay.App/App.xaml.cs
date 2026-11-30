@@ -9,6 +9,7 @@ using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.YesPlayMusic;
+using LyricOverlay.Core.YesPlayMusic.Mcp;
 using Application = System.Windows.Application;
 namespace LyricOverlay.App;
 
@@ -58,20 +59,31 @@ public partial class App : Application
         }
 
         var http = HttpClientFactory.Create(PlayerApiClient.DefaultBaseAddress);
-        var client = new PlayerApiClient(http);
+        var mcpHttp = HttpClientFactory.Create(new McpConnectionSettings().HealthUri);
+        var mcpClient = new YesPlayMusicMcpClient(
+            mcpHttp,
+            () => new McpConnectionSettings(config.YesPlayMusicMcpPort, config.YesPlayMusicMcpToken));
+        var source = new AutoPlayerPollSource(
+            new PlayerApiClient(http),
+            new McpPlayerPollSource(mcpClient),
+            mcpClient,
+            () => config.YesPlayMusicMode,
+            SystemClock.Instance);
         var tracker = new ProgressTracker(SystemClock.Instance, PlayerApiScales.PositionToSecondsScale);
         var lyricsResolver = new LyricsResolver(
             new LyricCache(LyricCachePath, LyricCacheTtl),
             new NeteaseLyricsClient(http),
-            new LrclibLyricsClient(http));
+            new LrclibLyricsClient(http),
+            new YesPlayMusicMcpLyricsClient(mcpClient));
 
         _window = new MainWindow(
             config,
             configStore,
-            client,
+            source,
             tracker,
             lyricsResolver,
             SystemClock.Instance,
+            mcpClient,
             new CoverImageCache(http),
             autoStartManager,
             AutoStartValueName,

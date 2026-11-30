@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LyricOverlay.Core.Infrastructure;
+using LyricOverlay.Core.YesPlayMusic;
 
 namespace LyricOverlay.Core.Configuration;
 
@@ -96,6 +97,17 @@ public sealed class ConfigStore
         }
 
         config.TargetDisplayDeviceName ??= "";
+
+        if (!Enum.IsDefined(config.YesPlayMusicMode))
+        {
+            config.YesPlayMusicMode = YesPlayMusicMode.Auto;
+        }
+
+        config.YesPlayMusicMcpPort = config.YesPlayMusicMcpPort is >= 1 and <= 65535
+            ? config.YesPlayMusicMcpPort
+            : 18888;
+        config.YesPlayMusicMcpToken ??= "";
+        config.Version = AppConfig.CurrentVersion;
     }
 
     public void Save(AppConfig config)

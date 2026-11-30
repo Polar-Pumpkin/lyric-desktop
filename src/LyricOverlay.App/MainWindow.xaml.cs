@@ -16,6 +16,7 @@ using LyricOverlay.Core.Spectrum;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.YesPlayMusic;
+using LyricOverlay.Core.YesPlayMusic.Mcp;
 
 namespace LyricOverlay.App;
 
@@ -58,6 +59,7 @@ public partial class MainWindow : Window
     private long _lastEditContentAdvanceMs;
 
     private EditorWindow? _editor;
+    private readonly YesPlayMusicMcpClient _mcpClient;
     private IntPtr _hwnd;
     private bool _editMode;
     private OverlayVisual? _selected;
@@ -74,10 +76,11 @@ public partial class MainWindow : Window
     public MainWindow(
         AppConfig config,
         ConfigStore configStore,
-        PlayerApiClient client,
+        IPlayerPollSource source,
         ProgressTracker tracker,
         LyricsResolver lyricsResolver,
         IClock clock,
+        YesPlayMusicMcpClient mcpClient,
         CoverImageCache coverCache,
         AutoStartManager autoStartManager,
         string autoStartValueName,
@@ -88,6 +91,7 @@ public partial class MainWindow : Window
         _config = config;
         _configStore = configStore;
         _clock = clock;
+        _mcpClient = mcpClient;
         _undoStack = new EditUndoStack(clock);
         _coverCache = coverCache;
         _autoStartManager = autoStartManager;
@@ -101,7 +105,7 @@ public partial class MainWindow : Window
         OverlayCanvas.MouseLeftButtonUp += OverlayCanvas_MouseLeftButtonUp;
 
         _orchestrator = new PollOrchestrator(
-            client, tracker, lyricsResolver, clock, PlayerApiScales.DurationToSecondsScale);
+            source, tracker, lyricsResolver, clock);
         _orchestrator.BalloonRequested += (_, message) => BalloonRequested?.Invoke(this, message);
         _orchestrator.AvailabilityChanged += (_, _) => RefreshElementVisibility();
         _orchestrator.TrackApplied += OnTrackApplied;
@@ -158,6 +162,8 @@ public partial class MainWindow : Window
     // ------------------------------------------------------------------
 
     internal AppConfig Config => _config;
+
+    internal YesPlayMusicMcpClient McpClient => _mcpClient;
 
     internal List<OverlayVisual> Visuals => _visuals;
 

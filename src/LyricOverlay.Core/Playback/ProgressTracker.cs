@@ -50,7 +50,15 @@ public sealed class ProgressTracker
     /// </summary>
     public string? TrackId => _trackId;
 
-    public PlaybackUpdate Update(PlaybackSnapshot snapshot)
+    /// <summary>Whether playback is currently extrapolating (false while paused).</summary>
+    public bool IsPlaying => _isPlaying;
+
+    /// <param name="snapshot">The polled position.</param>
+    /// <param name="isPlaying">
+    /// Explicit play state when the player reports one (YesPlayMusic 3.0 MCP does). When null,
+    /// pause is inferred from a position that fails to advance.
+    /// </param>
+    public PlaybackUpdate Update(PlaybackSnapshot snapshot, bool? isPlaying = null)
     {
         var now = snapshot.SampledAtMonotonicMs;
         var position = snapshot.PositionRaw * _positionToSecondsScale;
@@ -68,10 +76,18 @@ public sealed class ProgressTracker
         if (snapshot.TrackId != _trackId)
         {
             _trackId = snapshot.TrackId;
-            _isPlaying = true;
+            _isPlaying = isPlaying ?? true;
             _baselinePositionSeconds = position;
             _baselineMonotonicMs = now;
             return new PlaybackUpdate(_trackId, position, true);
+        }
+
+        if (isPlaying.HasValue)
+        {
+            _isPlaying = isPlaying.Value;
+            _baselinePositionSeconds = position;
+            _baselineMonotonicMs = now;
+            return new PlaybackUpdate(_trackId, position, false);
         }
 
         var elapsedMs = now - _baselineMonotonicMs;

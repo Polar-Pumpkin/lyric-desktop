@@ -1,10 +1,19 @@
 namespace LyricOverlay.Core.Lyrics;
 
 /// <summary>Identity of the track lyrics are being resolved for.</summary>
-/// <param name="TrackId">Netease track id, used for the exact source and the cache key.</param>
+/// <param name="TrackId">Track id within the player/source.</param>
 /// <param name="Title">Track title, used for LRCLIB search.</param>
 /// <param name="Artist">Artist name(s) joined with " / ", used for LRCLIB search.</param>
-public sealed record LyricsTrack(string TrackId, string Title, string Artist);
+/// <param name="Source">
+/// Provider the id belongs to (e.g. <c>netease</c>, <c>local</c>) when the player reports one.
+/// Null for the legacy YesPlayMusic API. Ids are only unique within a source, so it also
+/// prefixes the cache key.
+/// </param>
+public sealed record LyricsTrack(string TrackId, string Title, string Artist, string? Source = null)
+{
+    /// <summary>Cache/manual-lyrics key; identical to <see cref="TrackId"/> on the legacy path.</summary>
+    public string CacheKey => Source is null ? TrackId : $"{Source}:{TrackId}";
+}
 
 /// <summary>Parsed lyrics for one track, ready for display.</summary>
 public sealed class LyricsDocument
@@ -33,46 +42,71 @@ public sealed class LyricsResolver
     private readonly LyricCache _cache;
     private readonly ILyricsClient _netease;
     private readonly ILyricsClient _lrclib;
+    private readonly ILyricsClient? _mcp;
 
-    public LyricsResolver(LyricCache cache, ILyricsClient netease, ILyricsClient lrclib)
+    public LyricsResolver(LyricCache cache, ILyricsClient netease, ILyricsClient lrclib, ILyricsClient? mcp = null)
     {
         _cache = cache;
         _netease = netease;
         _lrclib = lrclib;
+        _mcp = mcp;
     }
 
     public async Task<LyricsResolution> ResolveAsync(LyricsTrack track, DateTime utcNow, CancellationToken cancellationToken)
     {
-        var manual = _cache.TryGetManual(track.TrackId);
+        var cacheKey = track.CacheKey;
+        var manual = _cache.TryGetManual(cacheKey);
         if (manual is not null)
         {
             return new LyricsResolution(false, true, BuildDocument(manual.LrcText, manual.TranslationText));
         }
 
-        var cached = _cache.TryGet(track.TrackId, utcNow);
+        var cached = _cache.TryGet(cacheKey, utcNow);
         if (cached is not null)
         {
             return new LyricsResolution(false, true, BuildDocument(cached.LrcText, cached.TranslationText));
         }
 
-        var netease = await _netease.GetLyricsAsync(track, cancellationToken);
-        if (netease.Status == LyricsFetchStatus.Found)
+        var failed = false;
+
+        // YesPlayMusic 3.0 exposes lyrics through MCP, and the legacy /api/lyric reverse proxy
+        // is gone there, so the two exact-id sources are mutually exclusive: MCP tracks never
+        // consult the Netease client, and legacy tracks never consult MCP.
+        if (_mcp is not null)
         {
-            return CacheAndReturn(track.TrackId, "netease", netease.LrcText, netease.TranslationText, utcNow);
+            var mcp = await _mcp.GetLyricsAsync(track, cancellationToken);
+            if (mcp.Status == LyricsFetchStatus.Found)
+            {
+                return CacheAndReturn(cacheKey, "mcp", mcp.LrcText, mcp.TranslationText, utcNow);
+            }
+
+            failed |= mcp.Status == LyricsFetchStatus.Failed;
+        }
+
+        if (track.Source is null)
+        {
+            var netease = await _netease.GetLyricsAsync(track, cancellationToken);
+            if (netease.Status == LyricsFetchStatus.Found)
+            {
+                return CacheAndReturn(cacheKey, "netease", netease.LrcText, netease.TranslationText, utcNow);
+            }
+
+            failed |= netease.Status == LyricsFetchStatus.Failed;
         }
 
         var lrclib = await _lrclib.GetLyricsAsync(track, cancellationToken);
         if (lrclib.Status == LyricsFetchStatus.Found)
         {
-            return CacheAndReturn(track.TrackId, "lrclib", lrclib.LrcText, "", utcNow);
+            return CacheAndReturn(cacheKey, "lrclib", lrclib.LrcText, "", utcNow);
         }
 
-        if (netease.Status == LyricsFetchStatus.Failed || lrclib.Status == LyricsFetchStatus.Failed)
+        if (failed || lrclib.Status == LyricsFetchStatus.Failed)
         {
             return new LyricsResolution(true, false, null);
         }
 
-        return CacheAndReturn(track.TrackId, "netease", "", "", utcNow);
+        // Record which chain produced the (empty) result; MCP tracks never consult Netease.
+        return CacheAndReturn(cacheKey, track.Source is null ? "netease" : "mcp", "", "", utcNow);
     }
 
     /// <summary>
@@ -99,11 +133,11 @@ public sealed class LyricsResolver
     }
 
     private LyricsResolution CacheAndReturn(
-        string trackId, string source, string lrcText, string translationText, DateTime utcNow)
+        string cacheKey, string source, string lrcText, string translationText, DateTime utcNow)
     {
         var entry = new CachedLyric
         {
-            TrackId = trackId,
+            TrackId = cacheKey,
             Source = source,
             LrcText = lrcText,
             TranslationText = translationText,

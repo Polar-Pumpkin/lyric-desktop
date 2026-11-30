@@ -24,8 +24,8 @@
   | 频谱 | 系统音频实时律动的条形阵列：四向生长 + 镜像、条数 / 间隙 / 圆角 / 最小高度、双色渐变（沿频率方向）、平滑度与灵敏度可配，刷新帧率可选 |
 
 - **显示定制**：每个元素独立显隐、位置、透明度、字号、字体、颜色，以及音频动效三态（跟随全局 / 关 / 自定义强度）；文字类元素共享字体族、中文兜底字体、字重与字样式；全局阴影与描边开关
-- **歌词源链**：网易云精确命中 → LRCLIB 搜索兜底 → 手动粘贴 LRC；翻译歌词默认显示、可一键关闭；结果按曲目本地缓存（30 天 TTL），二次播放零等待；手动歌词永久保留
-- **播放同步**：每秒轮询 YesPlayMusic 本地 API，两次轮询间进度平滑外推；自动检测暂停、跳转与换歌；换歌自动切换歌词；匹配失败时隐藏歌词元素并托盘提示
+- **歌词源链**：3.0 曲目优先播放器自带歌词（MCP），旧版曲目走网易云精确命中，两者均以 LRCLIB 搜索兜底，支持手动粘贴 LRC；翻译歌词默认显示、可一键关闭；结果按曲目本地缓存（30 天 TTL），二次播放零等待；手动歌词永久保留
+- **播放同步**：每秒轮询 YesPlayMusic，兼容旧版本地 API（0.4.x/1.x）与 3.0 的 MCP 服务并自动选择；两次轮询间进度平滑外推；自动检测暂停、跳转与换歌；换歌自动切换歌词；匹配失败时隐藏歌词元素并托盘提示
 - **单实例运行**：重复启动唤醒已有实例
 - **配置持久化**：`%AppData%\LyricOverlay\config.json`，带版本号、容忍未知字段
 
@@ -33,7 +33,8 @@
 
 - Windows 10/11（仅 Windows）
 - .NET 10 SDK
-- 正在运行的 [YesPlayMusic](https://github.com/qier222/yesplaymusic)（本地 API `http://127.0.0.1:27232/player`）
+- 正在运行的 [YesPlayMusic](https://github.com/qier222/yesplaymusic)：旧版（0.4.x/1.x）使用本地 API `http://127.0.0.1:27232/player`；3.0 需在 设置 → MCP 开启本地服务（默认 `http://127.0.0.1:18888/mcp`，可选访问令牌）
+  - 3.0 的 MCP 暂不提供封面 URL，通过 MCP 连接时封面元素会隐藏；可通过编辑器的「YesPlayMusic 连接」测试连接状态
 
 ## 构建与运行
 
@@ -50,14 +51,15 @@ dotnet test
 
 ## 使用方法
 
-1. 启动 YesPlayMusic 并开始播放
-2. 启动 Lyric Overlay，歌词层覆盖在所选显示器上
+1. 启动 YesPlayMusic 并开始播放；3.0 还需在 设置 → MCP 开启本地服务（默认端口 18888），如有访问令牌请填入编辑器的「YesPlayMusic 连接」
+2. 启动 Lyric Overlay，歌词层覆盖在所选显示器上；连接方式默认「自动」，也可在编辑器强制旧版 API 或 MCP
 3. 通过托盘图标进入编辑模式：拖拽元素定位、角柄缩放、侧栏调整显示属性；Esc 退出
 4. 托盘菜单可设置开机自启或退出
 
 ## 配置
 
 - 布局与显示属性：`%AppData%\LyricOverlay\config.json`
+- YesPlayMusic 连接方式、MCP 端口与访问令牌：同样保存在 `config.json`
 - 歌词缓存目录：`%AppData%\LyricOverlay\lyric-cache`
 
 ## 项目结构
@@ -78,7 +80,7 @@ docs/adr/                    架构决策记录
 
 ## 相关项目
 
-- [YesPlayMusic](https://github.com/qier222/yesplaymusic) — 曲目数据来源，通过其本地 API 轮询播放状态
+- [YesPlayMusic](https://github.com/qier222/yesplaymusic) — 曲目数据来源，通过旧版本地 API 或 3.0 MCP 服务轮询播放状态
 - [LyricsX](https://github.com/ddddxxx/LyricsX) — 项目灵感来源（桌面歌词显示与布局定制）
 
 ## 致谢
