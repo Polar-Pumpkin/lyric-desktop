@@ -74,3 +74,12 @@ YesPlayMusic 3.0.0（Flutter 重写）删除了旧版 Electron 的本地 API，`
 - MCP 会话默认空闲 30 分钟过期，因此 404 重建是常态路径而不是异常路径，必须有测试覆盖。
 - 3.0 的 MCP 默认关闭且默认懒加载工具列表；直接 `tools/call` 可用，不必先 `tools/list`。
 - `get_lyrics` 在懒加载模式下同样可直接调用；返回的 `translation` 已在现有翻译开关控制下显示。
+
+## Comments
+
+- **已实现并提交**：`1c414fa feat: YesPlayMusic 3.0 MCP - dual-source polling with automatic fallback`（34 文件，+2111/−57）。issues 01–06 全部落地，07（上游封面 PR）仍待提交。
+- **测试**：`dotnet test --nologo` = Core 514 + App 4 = 518 通过，0 失败；构建仅剩原有 `CS8602`（`src/LyricOverlay.App/MainWindow.xaml.cs:309`）。
+- **真实环境验证**（本机 YPM 3.0，`C:\Program Files\YesPlayMusic-3\YesPlayMusic.exe`，监听 127.0.0.1:18888）：`GET /health` → `{"ok":true,"app":"yesplaymusic","protocolVersion":"2025-03-26"}`；`initialize` 返回 `ypm_` 前缀会话；`tools/call get_now_playing` 返回 `playing:false, position:99.31, duration:211` 与 `track {title,artist,album,duration,source:"netease",id,albumId}`。应用重新编译后编辑器出现「YesPlayMusic 连接」区块，界面显示经用户确认正常。
+- **与原计划一致的部分**：双源自动选择、显式 `playing`、`来源:ID` 曲目身份、MCP 优先歌词、配置 v2。
+- **新增的加固**（计划外，均已覆盖测试）：空 `track` 对象视为无曲目；编辑器改端口/令牌后 MCP 客户端自动重建会话；强制模式切换立即生效；旧版失败同轮不重复请求；预留 `track.imageUrl` → `PicUrl` 映射，上游补字段后无需改代码。
+- **仍未闭环**：封面在 MCP 路径下隐藏（等 issue 07 上游 PR）；真实 3.0 下的播放/暂停、换歌、歌词端到端体验仍需用户在开机自启环境再走一遍。
