@@ -1,33 +1,49 @@
-﻿using System.IO;
+﻿using System.Diagnostics;
+using System.IO;
 using System.Windows;
-using System.Diagnostics;
-using LyricOverlay.Core.Configuration;
-using LyricOverlay.Core.Playback;
-using LyricOverlay.Core.Infrastructure;
-using LyricOverlay.Core.Lyrics;
+using LyricOverlay.App.Overlay;
 using LyricOverlay.App.Platform;
 using LyricOverlay.App.Shell;
+using LyricOverlay.Core.Config;
+using LyricOverlay.Core.Infrastructure;
+using LyricOverlay.Core.Lyrics;
+using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.Playback.Mcp;
+using LyricOverlay.Core.Spectrum;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
-using LyricOverlay.Core.Playback.Mcp;
+
 namespace LyricOverlay.App;
 
 /// <summary>
-/// Application bootstrap: single-instance guard, tray icon, config and dependency wiring.
+/// Application bootstrap: single-instance guard, config load (with v2 migration),
+/// dependency wiring, the tray icon and the overlay controller.
 /// </summary>
 public partial class App : Application
 {
     private const string AutoStartValueName = "LyricOverlay";
+    private static readonly TimeSpan LyricCacheTtl = TimeSpan.FromDays(30);
 
     private SingleInstance? _instance;
     private TrayIcon? _trayIcon;
-    private MainWindow? _window;
-    private bool _editing;
-    private bool _autoStart;
+    private ConfigStore? _configStore;
+    private AutoStartManager? _autoStart;
+    private DisplayMonitor? _displays;
+    private OverlayController? _overlay;
+
+    private static string DataFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LyricOverlay");
+
+    private static string ConfigPath => Path.Combine(DataFolder, "config.json");
+
+    private static string LyricCachePath => Path.Combine(DataFolder, "lyric-cache");
+
+    private AppConfig Config => _overlay!.Config;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
         _instance = SingleInstance.TryAcquire();
         if (_instance is null)
@@ -38,122 +54,140 @@ public partial class App : Application
 
         _instance.Woken += (_, _) => Dispatcher.BeginInvoke(OnWoken);
 
-        var configStore = new ConfigStore(ConfigPath);
-        var config = configStore.Load();
+        _configStore = new ConfigStore(ConfigPath);
+        var loaded = _configStore.Load(ConfigMigrator.CreateLegacyReader(ConfigPath));
+        var config = loaded.Config;
 
-        var autoStartManager = new AutoStartManager(new RegistryAutoStartStore(), () =>
+        _autoStart = new AutoStartManager(new RegistryAutoStartStore(), () =>
         {
             var path = Environment.ProcessPath;
             return string.IsNullOrEmpty(path) ? "" : $"\"{path}\"";
         });
-        if (config.AutoStart)
+        if (config.General.AutoStart)
         {
-            autoStartManager.Apply(AutoStartValueName, true);
+            _autoStart.Apply(AutoStartValueName, true);
         }
 
+        var clock = SystemClock.Instance;
         var http = HttpClientFactory.Create(PlayerApiClient.DefaultBaseAddress);
         var mcpHttp = HttpClientFactory.Create(new McpConnectionSettings().HealthUri);
         var mcpClient = new YesPlayMusicMcpClient(
             mcpHttp,
-            () => new McpConnectionSettings(config.YesPlayMusicMcpPort, config.YesPlayMusicMcpToken));
+            () => new McpConnectionSettings(Config.Connection.McpPort, Config.Connection.McpToken));
         var source = new AutoPlayerPollSource(
             new PlayerApiClient(http),
             new McpPlayerPollSource(mcpClient),
             mcpClient,
-            () => config.YesPlayMusicMode,
-            SystemClock.Instance);
-        var tracker = new ProgressTracker(SystemClock.Instance, PlayerApiScales.PositionToSecondsScale);
-        var lyricsResolver = new LyricsResolver(
-            new LyricCache(LyricCachePath, LyricCacheTtl),
-            new NeteaseLyricsClient(http),
-            new LrclibLyricsClient(http),
-            new YesPlayMusicMcpLyricsClient(mcpClient));
-
-        _window = new MainWindow(
-            config,
-            configStore,
+            () => ToPlayerMode(Config.Connection.Mode),
+            clock);
+        var orchestrator = new PollOrchestrator(
             source,
-            tracker,
-            lyricsResolver,
-            SystemClock.Instance,
-            mcpClient,
-            new CoverImageCache(http),
-            autoStartManager,
-            AutoStartValueName,
-            new CoreAudioVolumeProvider(),
-            new WasapiLoopbackSource());
-        _window.BalloonRequested += (_, message) => _trayIcon?.ShowBalloon(message);
-        _window.EditModeChanged += (_, enabled) => _editing = enabled;
-        _window.AutoStartChanged += (_, enabled) => _autoStart = enabled;
-        _autoStart = config.AutoStart;
+            new ProgressTracker(clock, PlayerApiScales.PositionToSecondsScale),
+            new LyricsResolver(
+                new LyricCache(LyricCachePath, LyricCacheTtl),
+                new NeteaseLyricsClient(http),
+                new LrclibLyricsClient(http),
+                new YesPlayMusicMcpLyricsClient(mcpClient)),
+            clock);
+
+        _displays = new DisplayMonitor(Displays.GetAll);
+        _displays.Start();
+
+        _overlay = new OverlayController(
+            config,
+            orchestrator,
+            clock,
+            new SpectrumMonitor(new WasapiLoopbackSource(), clock),
+            new VolumeMonitor(new CoreAudioVolumeProvider(), clock),
+            _displays,
+            RendererRegistry.CreateDefault(new CoverImageCache(http)),
+            Displays.CursorPosition);
 
         _trayIcon = new TrayIcon(TrayState);
-        _trayIcon.Invoked += (_, e) => OnTrayCommand(e.Command, e.Argument);
-        _window.Show();
+        _trayIcon.Invoked += (_, args) => OnTrayCommand(args.Command, args.Argument);
+        _overlay.BalloonRequested += (_, message) => _trayIcon?.ShowBalloon(message);
+
+        _overlay.Start();
+        if (loaded.Error is { } error)
+        {
+            _trayIcon.ShowBalloon(error, 6000);
+        }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _window?.DisposePolling();
-        _window?.SaveConfigNow();
+        if (_overlay is not null)
+        {
+            SaveConfig();
+            _overlay.Dispose();
+        }
+
+        _displays?.Dispose();
         _trayIcon?.Dispose();
         _instance?.Dispose();
         base.OnExit(e);
     }
 
-    private static string ConfigPath =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "LyricOverlay",
-            "config.json");
+    internal static YesPlayMusicMode ToPlayerMode(ConnectionMode mode) => mode switch
+    {
+        ConnectionMode.LegacyApi => YesPlayMusicMode.Legacy,
+        ConnectionMode.Mcp => YesPlayMusicMode.Mcp,
+        _ => YesPlayMusicMode.Auto,
+    };
 
-    private static string LyricCachePath =>
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "LyricOverlay",
-            "lyric-cache");
-
-    private static readonly TimeSpan LyricCacheTtl = TimeSpan.FromDays(30);
+    private void SaveConfig()
+    {
+        try
+        {
+            _configStore?.Save(Config);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _trayIcon?.ShowBalloon($"保存配置失败：{ex.Message}");
+        }
+    }
 
     private void OnWoken()
     {
-        _window?.WakeUp();
+        _overlay?.BringToTop();
         _trayIcon?.ShowBalloon("已在运行，窗口已前置", 2000);
     }
 
-    // v2 has a single canvas and no global hotkeys yet, so the menu shows no layouts or gestures.
     private TrayMenuState TrayState() => new(
-        _window?.IsVisible == true,
-        _editing,
-        Array.Empty<(string, string)>(),
-        "",
-        _autoStart,
-        new LyricOverlay.Core.Config.HotkeyConfig { ToggleOverlay = "", ToggleEditor = "", NextLayout = "", ToggleClickThroughHover = "" });
+        _overlay?.Visible == true,
+        _overlay?.Editing == true,
+        Config.Layouts.Select(l => (l.Id, l.Name)).ToList(),
+        Config.ActiveLayout?.Id ?? "",
+        Config.General.AutoStart,
+        Config.Hotkeys);
 
     private void OnTrayCommand(TrayCommand command, string? argument)
     {
+        if (_overlay is null)
+        {
+            return;
+        }
+
         switch (command)
         {
-            case TrayCommand.ToggleOverlay when _window is not null:
-                if (_window.IsVisible)
-                {
-                    _window.Hide();
-                }
-                else
-                {
-                    _window.Show();
-                    _window.WakeUp();
-                }
-
+            case TrayCommand.ToggleOverlay:
+                _overlay.SetVisible(!_overlay.Visible);
                 break;
             case TrayCommand.ToggleEditor:
-                _window?.SetEditMode(!_editing);
+                // The inspector arrives with issue 09; for now edit mode makes the canvas interactive and shows sample content.
+                _overlay.SetEditing(!_overlay.Editing);
+                break;
+            case TrayCommand.SwitchLayout when argument is not null:
+                _overlay.SwitchLayout(argument);
+                SaveConfig();
                 break;
             case TrayCommand.ToggleAutoStart:
-                _window?.SetAutoStart(!_autoStart);
+                Config.General.AutoStart = !Config.General.AutoStart;
+                _autoStart?.Apply(AutoStartValueName, Config.General.AutoStart);
+                SaveConfig();
                 break;
             case TrayCommand.OpenConfigFolder:
-                Process.Start(new ProcessStartInfo(Path.GetDirectoryName(ConfigPath)!) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(DataFolder) { UseShellExecute = true });
                 break;
             case TrayCommand.Exit:
                 Shutdown();

@@ -161,7 +161,7 @@ public sealed class StrokedTextBlock : Grid
     }
 
     /// <summary>Applies the outline state from the global settings; disabled clears the outline copies.</summary>
-    public void ApplyOutline(bool enabled, Brush outlineBrush, double thickness)
+    public void ApplyOutline(bool enabled, Brush? outlineBrush, double thickness)
     {
         _outlineEnabled = enabled && thickness > 0 && !_hasInlineContent;
         for (var i = 0; i < _outlines.Length; i++)
@@ -170,7 +170,7 @@ public sealed class StrokedTextBlock : Grid
             var offset = Offsets[i];
             if (_outlineEnabled)
             {
-                copy.Foreground = outlineBrush;
+                copy.Foreground = outlineBrush ?? Brushes.Black;
                 copy.Text = _fill.Text;
                 copy.TextWrapping = _fill.TextWrapping;
                 copy.TextTrimming = _fill.TextTrimming;

@@ -41,6 +41,29 @@ internal static class Displays
             : new[] { new DisplayInfo(@"\\.\DISPLAY1", new LayoutRect(0, 0, 1920, 1080), new LayoutRect(0, 0, 1920, 1040), true) };
     }
 
+    /// <summary>Cursor position in the same DIP space as <see cref="GetAll"/>, or null if unavailable.</summary>
+    public static (double X, double Y)? CursorPosition()
+    {
+        if (!GetPhysicalCursorPos(out var point))
+        {
+            return null;
+        }
+
+        var dpi = GetDpiForSystem();
+        var scale = 96.0 / (dpi == 0 ? 96 : dpi);
+        return (point.X * scale, point.Y * scale);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetPhysicalCursorPos(out POINT point);
+
     private static List<DisplayInfo> Enumerate()
     {
         var dpi = GetDpiForSystem();

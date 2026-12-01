@@ -1,6 +1,6 @@
 # 08 - 覆盖窗口与统一渲染器
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,8 +12,8 @@ App/Overlay：每目标显示器一个透明穿透窗口；IElementRenderer{View
 
 ## Acceptance criteria
 
-- [ ] 7 种元素与 v2 视觉一致（除已修复的扫色）
-- [ ] 无可见频谱时 WASAPI 关闭
+- [x] 7 种元素与 v2 视觉一致（除已修复的扫色）
+- [x] 无可见频谱时 WASAPI 关闭
 
 ## Blocked by
 
