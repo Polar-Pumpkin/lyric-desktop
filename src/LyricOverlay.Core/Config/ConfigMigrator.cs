@@ -55,6 +55,7 @@ public static class ConfigMigrator
             Id = DefaultConfig.DefaultLayoutId,
             Name = "默认",
             ThemeId = theme.Id,
+            DesignHeight = canvas.Item2,
             Display = string.IsNullOrWhiteSpace(v2.TargetDisplayDeviceName)
                 ? new DisplayPolicy()
                 : new DisplayPolicy { Mode = DisplayMode.ByDeviceName, DeviceName = v2.TargetDisplayDeviceName },

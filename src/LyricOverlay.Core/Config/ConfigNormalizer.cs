@@ -82,6 +82,7 @@ public static class ConfigNormalizer
         layout.Display ??= new();
         layout.Display.Mode = DefinedOr(layout.Display.Mode, DisplayMode.Primary);
         layout.Display.DeviceName ??= "";
+        layout.DesignHeight = Clamp(layout.DesignHeight, 240, 8640, LayoutScheme.DefaultDesignHeight);
         layout.Elements ??= new();
         layout.Elements.RemoveAll(e => e is null);
 

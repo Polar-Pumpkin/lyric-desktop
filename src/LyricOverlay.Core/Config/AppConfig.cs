@@ -30,6 +30,15 @@ public sealed class LayoutScheme
     public string Name { get; set; } = "";
     public string ThemeId { get; set; } = Theme.DefaultId;
     public DisplayPolicy Display { get; set; } = new();
+
+    /// <summary>
+    /// Work-area height (DIPs) the layout was designed at. Element sizes are in these units and
+    /// scale by <c>workAreaHeight / DesignHeight</c>, so a layout keeps its proportions on any monitor.
+    /// </summary>
+    public double DesignHeight { get; set; } = DefaultDesignHeight;
+
+    public const double DefaultDesignHeight = 1040;
+
     public List<Element> Elements { get; set; } = new();
 }
 
