@@ -1,7 +1,7 @@
 using LyricOverlay.Core.Playback;
-using LyricOverlay.Core.YesPlayMusic.Mcp;
+using LyricOverlay.Core.Playback.Mcp;
 
-namespace LyricOverlay.Core.YesPlayMusic;
+namespace LyricOverlay.Core.Playback;
 
 /// <summary>
 /// Picks a backend at runtime. Legacy YesPlayMusic (0.4.x/1.x) is preferred because it still

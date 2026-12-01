@@ -1,4 +1,4 @@
-namespace LyricOverlay.Core.YesPlayMusic;
+namespace LyricOverlay.Core.Playback;
 
 /// <summary>
 /// Unit-normalization policy for the YesPlayMusic /player endpoint. Measured with a

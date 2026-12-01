@@ -1,5 +1,5 @@
 using LyricOverlay.Core.Lyrics;
-using LyricOverlay.Core.YesPlayMusic;
+using LyricOverlay.Core.Playback;
 
 namespace LyricOverlay.Core.Playback;
 

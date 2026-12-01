@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using LyricOverlay.Core.Configuration;
-using LyricOverlay.Core.YesPlayMusic;
+using LyricOverlay.Core.Playback;
 
 namespace LyricOverlay.App;
 

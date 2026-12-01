@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using LyricOverlay.Core.Infrastructure;
 
-namespace LyricOverlay.Core.YesPlayMusic.Mcp;
+namespace LyricOverlay.Core.Playback.Mcp;
 
 /// <summary>Where the YesPlayMusic 3.0 MCP server listens and how to authenticate.</summary>
 /// <param name="Port">Listen port configured in YesPlayMusic 设置 → MCP (default 18888).</param>

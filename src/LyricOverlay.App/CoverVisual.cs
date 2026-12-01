@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using LyricOverlay.Core.Configuration;
-using LyricOverlay.Core.Imaging;
+using LyricOverlay.Core.Playback;
 
 namespace LyricOverlay.App;
 

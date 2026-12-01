@@ -1,4 +1,4 @@
-namespace LyricOverlay.Core.YesPlayMusic;
+namespace LyricOverlay.Core.Playback;
 
 /// <summary>Which player backend to use. <see cref="Auto"/> probes the legacy API first, then MCP.</summary>
 public enum YesPlayMusicMode

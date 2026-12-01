@@ -12,10 +12,10 @@ Core/Config：AppConfig v3（Layouts/Themes/Hotkeys/VisibilityRules/Connection/L
 
 ## Acceptance criteria
 
-- [ ] 全部元素类型 JSON 往返；未知类型保留
-- [ ] Normalize 按 Schema 钳制越界值、补默认、未知枚举回退
-- [ ] 损坏 JSON 被备份且返回默认配置并给出错误信息
-- [ ] 写入中断不会损坏原文件（tmp 文件策略）
+- [x] 全部元素类型 JSON 往返；未知类型保留
+- [x] Normalize 按 Schema 钳制越界值、补默认、未知枚举回退
+- [x] 损坏 JSON 被备份且返回默认配置并给出错误信息
+- [x] 写入中断不会损坏原文件（tmp 文件策略）
 
 ## Blocked by
 

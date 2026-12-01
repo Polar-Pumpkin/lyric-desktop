@@ -1,4 +1,4 @@
-namespace LyricOverlay.Core.YesPlayMusic;
+namespace LyricOverlay.Core.Playback;
 
 /// <summary>Snapshot of the YesPlayMusic player state from either player source.</summary>
 /// <param name="TrackId">Track id as string, or null when nothing is playing.</param>

@@ -1,7 +1,6 @@
 using System.Net;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
-using LyricOverlay.Core.YesPlayMusic;
 using static LyricOverlay.Core.Tests.HttpTestHelpers;
 
 namespace LyricOverlay.Core.Tests;

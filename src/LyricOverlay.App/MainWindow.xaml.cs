@@ -8,15 +8,13 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using LyricOverlay.Core.Configuration;
-using LyricOverlay.Core.Imaging;
-using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Presentation;
 using LyricOverlay.Core.Spectrum;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
-using LyricOverlay.Core.YesPlayMusic;
-using LyricOverlay.Core.YesPlayMusic.Mcp;
+using LyricOverlay.Core.Playback.Mcp;
 
 namespace LyricOverlay.App;
 

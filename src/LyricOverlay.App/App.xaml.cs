@@ -2,14 +2,12 @@
 using System.Windows;
 using System.Windows.Forms;
 using LyricOverlay.Core.Configuration;
-using LyricOverlay.Core.Imaging;
+using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Infrastructure;
 using LyricOverlay.Core.Lyrics;
-using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
-using LyricOverlay.Core.YesPlayMusic;
-using LyricOverlay.Core.YesPlayMusic.Mcp;
+using LyricOverlay.Core.Playback.Mcp;
 using Application = System.Windows.Application;
 namespace LyricOverlay.App;
 

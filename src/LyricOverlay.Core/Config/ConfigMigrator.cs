@@ -87,8 +87,8 @@ public static class ConfigMigrator
             {
                 Mode = v2.YesPlayMusicMode switch
                 {
-                    YesPlayMusic.YesPlayMusicMode.Legacy => ConnectionMode.LegacyApi,
-                    YesPlayMusic.YesPlayMusicMode.Mcp => ConnectionMode.Mcp,
+                    Playback.YesPlayMusicMode.Legacy => ConnectionMode.LegacyApi,
+                    Playback.YesPlayMusicMode.Mcp => ConnectionMode.Mcp,
                     _ => ConnectionMode.Auto,
                 },
                 McpPort = v2.YesPlayMusicMcpPort,

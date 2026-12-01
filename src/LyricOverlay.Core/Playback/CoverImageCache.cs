@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace LyricOverlay.Core.Imaging;
+namespace LyricOverlay.Core.Playback;
 
 /// <summary>
 /// In-memory cache of remote image bytes keyed by URL (album covers). Concurrent

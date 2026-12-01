@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using LyricOverlay.Core.Infrastructure;
 
-namespace LyricOverlay.Core.YesPlayMusic;
+namespace LyricOverlay.Core.Playback;
 
 /// <summary>
 /// Client for the YesPlayMusic local API (<c>GET /player</c> on

@@ -1,4 +1,4 @@
-using LyricOverlay.Core.YesPlayMusic;
+using LyricOverlay.Core.Playback;
 
 namespace LyricOverlay.Core.Configuration;
 
@@ -48,7 +48,7 @@ public sealed class AppConfig
     /// Which YesPlayMusic backend to talk to. <see cref="YesPlayMusic.YesPlayMusicMode.Auto"/>
     /// tries the legacy 0.4.x API and falls back to the 3.0 MCP server.
     /// </summary>
-    public YesPlayMusicMode YesPlayMusicMode { get; set; } = LyricOverlay.Core.YesPlayMusic.YesPlayMusicMode.Auto;
+    public YesPlayMusicMode YesPlayMusicMode { get; set; } = LyricOverlay.Core.Playback.YesPlayMusicMode.Auto;
 
     /// <summary>Port of the YesPlayMusic 3.0 MCP server (设置 → MCP), default 18888.</summary>
     public int YesPlayMusicMcpPort { get; set; } = 18888;

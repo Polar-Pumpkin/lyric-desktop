@@ -1,8 +1,8 @@
 using System.Text.Json;
 using LyricOverlay.Core.Infrastructure;
-using LyricOverlay.Core.YesPlayMusic.Mcp;
+using LyricOverlay.Core.Playback.Mcp;
 
-namespace LyricOverlay.Core.YesPlayMusic;
+namespace LyricOverlay.Core.Playback;
 
 /// <summary>
 /// Polls YesPlayMusic 3.0 through its MCP server (<c>get_now_playing</c>). The snapshot is

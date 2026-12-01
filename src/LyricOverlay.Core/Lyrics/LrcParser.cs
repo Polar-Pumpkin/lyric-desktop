@@ -6,7 +6,23 @@ namespace LyricOverlay.Core.Lyrics;
 /// <param name="TimeSeconds">Line start time in seconds, after any offset correction.</param>
 /// <param name="Text">Main lyric text.</param>
 /// <param name="Translation">Translation text, or null when none is available for this line.</param>
-public sealed record LyricLine(double TimeSeconds, string Text, string? Translation);
+/// <param name="Romanization">Romanized text (e.g. romaji), or null when unavailable.</param>
+/// <param name="Words">
+/// Word-level timing for word-by-word karaoke. Reserved: no current source provides it,
+/// so it is always null and renderers fall back to line-level progress.
+/// </param>
+public sealed record LyricLine(
+    double TimeSeconds,
+    string Text,
+    string? Translation,
+    string? Romanization = null,
+    IReadOnlyList<LyricWord>? Words = null);
+
+/// <summary>One timed word (or syllable) within a <see cref="LyricLine"/>.</summary>
+/// <param name="StartSeconds">Absolute start time in seconds.</param>
+/// <param name="DurationSeconds">How long the word takes to fill.</param>
+/// <param name="Text">The word text, including any trailing space.</param>
+public sealed record LyricWord(double StartSeconds, double DurationSeconds, string Text);
 
 /// <summary>
 /// Parses LRC lyrics text: <c>[mm:ss.xx]</c> timestamps (also <c>[mm:ss]</c>, milliseconds

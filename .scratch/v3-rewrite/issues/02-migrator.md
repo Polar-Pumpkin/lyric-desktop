@@ -12,9 +12,9 @@ ConfigMigrator 纯函数：Version<=2 → v3。备份 config.v2.bak.json；Eleme
 
 ## Acceptance criteria
 
-- [ ] v2 样例配置快照测试（每种元素类型）
-- [ ] 迁移后元素在同尺寸画布上的像素位置误差 ≤1px
-- [ ] 备份文件存在且内容与原文件一致
+- [x] v2 样例配置快照测试（每种元素类型）
+- [x] 迁移后元素在同尺寸画布上的像素位置误差 ≤1px
+- [x] 备份文件存在且内容与原文件一致
 
 ## Blocked by
 

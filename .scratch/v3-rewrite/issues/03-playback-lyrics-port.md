@@ -1,6 +1,6 @@
 # 03 - 播放源、歌词链与缓存移植
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,7 +12,7 @@ Status: `ready-for-agent`
 
 ## Acceptance criteria
 
-- [ ] 现有对应测试全部迁移并通过
+- [x] 现有对应测试全部迁移并通过
 
 ## Blocked by
 

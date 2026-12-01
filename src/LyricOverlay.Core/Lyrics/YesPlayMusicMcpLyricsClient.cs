@@ -1,6 +1,6 @@
 using System.Text.Json;
 using LyricOverlay.Core.Infrastructure;
-using LyricOverlay.Core.YesPlayMusic.Mcp;
+using LyricOverlay.Core.Playback.Mcp;
 
 namespace LyricOverlay.Core.Lyrics;
 

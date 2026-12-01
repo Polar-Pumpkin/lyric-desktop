@@ -2,8 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using LyricOverlay.Core.Playback;
-using LyricOverlay.Core.YesPlayMusic;
-using LyricOverlay.Core.YesPlayMusic.Mcp;
+using LyricOverlay.Core.Playback.Mcp;
 using static LyricOverlay.Core.Tests.HttpTestHelpers;
 
 namespace LyricOverlay.Core.Tests;

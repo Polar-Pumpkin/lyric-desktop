@@ -1,5 +1,5 @@
 using System.Net;
-using LyricOverlay.Core.Imaging;
+using LyricOverlay.Core.Playback;
 
 namespace LyricOverlay.Core.Tests;
 
