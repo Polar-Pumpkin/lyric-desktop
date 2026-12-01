@@ -1,6 +1,6 @@
 # 01 - v3 配置模型、参数 Schema 与原子存储
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
