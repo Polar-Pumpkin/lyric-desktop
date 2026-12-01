@@ -1,7 +1,7 @@
 using LyricOverlay.Core.Startup;
 using Microsoft.Win32;
 
-namespace LyricOverlay.App;
+namespace LyricOverlay.App.Platform;
 
 /// <summary>
 /// Real per-user auto-start store backed by the HKCU Run registry key.

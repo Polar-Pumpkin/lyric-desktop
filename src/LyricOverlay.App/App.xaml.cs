@@ -1,14 +1,15 @@
 ﻿using System.IO;
 using System.Windows;
-using System.Windows.Forms;
+using System.Diagnostics;
 using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Infrastructure;
 using LyricOverlay.Core.Lyrics;
+using LyricOverlay.App.Platform;
+using LyricOverlay.App.Shell;
 using LyricOverlay.Core.Startup;
 using LyricOverlay.Core.Volume;
 using LyricOverlay.Core.Playback.Mcp;
-using Application = System.Windows.Application;
 namespace LyricOverlay.App;
 
 /// <summary>
@@ -16,32 +17,26 @@ namespace LyricOverlay.App;
 /// </summary>
 public partial class App : Application
 {
-    private const string SingleInstanceMutexName = @"Local\LyricOverlay.SingleInstance";
-    private const string WakeEventName = @"Local\LyricOverlay.WakeEvent";
     private const string AutoStartValueName = "LyricOverlay";
 
-    private Mutex? _mutex;
-    private bool _ownsMutex;
-    private EventWaitHandle? _wakeEvent;
-    private CancellationTokenSource? _wakeCts;
-    private NotifyIcon? _trayIcon;
+    private SingleInstance? _instance;
+    private TrayIcon? _trayIcon;
     private MainWindow? _window;
+    private bool _editing;
+    private bool _autoStart;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
-        _mutex = new Mutex(true, SingleInstanceMutexName, out _ownsMutex);
-        _wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, WakeEventName);
-        if (!_ownsMutex)
+        _instance = SingleInstance.TryAcquire();
+        if (_instance is null)
         {
-            _wakeEvent.Set();
             Shutdown();
             return;
         }
 
-        _wakeCts = new CancellationTokenSource();
-        _ = Task.Run(() => ListenForWake(_wakeCts.Token));
+        _instance.Woken += (_, _) => Dispatcher.BeginInvoke(OnWoken);
 
         var configStore = new ConfigStore(ConfigPath);
         var config = configStore.Load();
@@ -87,32 +82,22 @@ public partial class App : Application
             AutoStartValueName,
             new CoreAudioVolumeProvider(),
             new WasapiLoopbackSource());
-        _window.BalloonRequested += (_, message) =>
-            _trayIcon?.ShowBalloonTip(3000, "LyricOverlay", message, ToolTipIcon.Info);
+        _window.BalloonRequested += (_, message) => _trayIcon?.ShowBalloon(message);
+        _window.EditModeChanged += (_, enabled) => _editing = enabled;
+        _window.AutoStartChanged += (_, enabled) => _autoStart = enabled;
+        _autoStart = config.AutoStart;
 
-        CreateTrayIcon(config.AutoStart);
+        _trayIcon = new TrayIcon(TrayState);
+        _trayIcon.Invoked += (_, e) => OnTrayCommand(e.Command, e.Argument);
         _window.Show();
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
-        _wakeCts?.Cancel();
         _window?.DisposePolling();
         _window?.SaveConfigNow();
-
-        if (_trayIcon is not null)
-        {
-            _trayIcon.Visible = false;
-            _trayIcon.Dispose();
-        }
-
-        _wakeEvent?.Dispose();
-        if (_ownsMutex)
-        {
-            _mutex?.ReleaseMutex();
-        }
-
-        _mutex?.Dispose();
+        _trayIcon?.Dispose();
+        _instance?.Dispose();
         base.OnExit(e);
     }
 
@@ -130,63 +115,49 @@ public partial class App : Application
 
     private static readonly TimeSpan LyricCacheTtl = TimeSpan.FromDays(30);
 
-    private void ListenForWake(CancellationToken ct)
+    private void OnWoken()
     {
-        while (true)
-        {
-            try
-            {
-                var wakeHandle = _wakeEvent ?? throw new ObjectDisposedException(WakeEventName);
-                var index = WaitHandle.WaitAny(new[] { wakeHandle, ct.WaitHandle });
-                if (index == 1)
-                {
-                    return;
-                }
-            }
-            catch (ObjectDisposedException)
-            {
-                return;
-            }
-
-            Dispatcher.Invoke(() =>
-            {
-                _window?.WakeUp();
-                _trayIcon?.ShowBalloonTip(2000, "LyricOverlay", "已在运行，窗口已前置", ToolTipIcon.Info);
-            });
-        }
+        _window?.WakeUp();
+        _trayIcon?.ShowBalloon("已在运行，窗口已前置", 2000);
     }
 
-    private void CreateTrayIcon(bool autoStart)
+    // v2 has a single canvas and no global hotkeys yet, so the menu shows no layouts or gestures.
+    private TrayMenuState TrayState() => new(
+        _window?.IsVisible == true,
+        _editing,
+        Array.Empty<(string, string)>(),
+        "",
+        _autoStart,
+        new LyricOverlay.Core.Config.HotkeyConfig { ToggleOverlay = "", ToggleEditor = "", NextLayout = "", ToggleClickThroughHover = "" });
+
+    private void OnTrayCommand(TrayCommand command, string? argument)
     {
-        var editModeItem = new ToolStripMenuItem("编辑模式") { CheckOnClick = true };
-        editModeItem.CheckedChanged += (_, _) => _window?.SetEditMode(editModeItem.Checked);
-        if (_window is not null)
+        switch (command)
         {
-            _window.EditModeChanged += (_, enabled) => editModeItem.Checked = enabled;
+            case TrayCommand.ToggleOverlay when _window is not null:
+                if (_window.IsVisible)
+                {
+                    _window.Hide();
+                }
+                else
+                {
+                    _window.Show();
+                    _window.WakeUp();
+                }
+
+                break;
+            case TrayCommand.ToggleEditor:
+                _window?.SetEditMode(!_editing);
+                break;
+            case TrayCommand.ToggleAutoStart:
+                _window?.SetAutoStart(!_autoStart);
+                break;
+            case TrayCommand.OpenConfigFolder:
+                Process.Start(new ProcessStartInfo(Path.GetDirectoryName(ConfigPath)!) { UseShellExecute = true });
+                break;
+            case TrayCommand.Exit:
+                Shutdown();
+                break;
         }
-
-        var autoStartItem = new ToolStripMenuItem("开机自启") { CheckOnClick = true, Checked = autoStart };
-        autoStartItem.CheckedChanged += (_, _) => _window?.SetAutoStart(autoStartItem.Checked);
-        if (_window is not null)
-        {
-            _window.AutoStartChanged += (_, enabled) => autoStartItem.Checked = enabled;
-        }
-
-        var exitItem = new ToolStripMenuItem("退出");
-        exitItem.Click += (_, _) => Shutdown();
-
-        var menu = new ContextMenuStrip();
-        menu.Items.Add(editModeItem);
-        menu.Items.Add(autoStartItem);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(exitItem);
-
-        _trayIcon = new NotifyIcon
-        {
-            Icon = System.Drawing.SystemIcons.Application,
-            Text = "LyricOverlay",
-            ContextMenuStrip = menu,
-            Visible = true,
-        };
     }
 }
