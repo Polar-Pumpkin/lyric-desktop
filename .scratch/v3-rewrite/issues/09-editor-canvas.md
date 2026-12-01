@@ -1,6 +1,6 @@
 # 09 - 画布编辑与浮动工具条
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,8 +12,8 @@ App/Editor：编辑模式切换穿透、网格与外框、选择/多选、拖拽
 
 ## Acceptance criteria
 
-- [ ] 所有现有编辑交互可用
-- [ ] 撤销/重做覆盖移动、缩放、增删
+- [x] 所有现有编辑交互可用
+- [x] 撤销/重做覆盖移动、缩放、增删
 
 ## Blocked by
 
