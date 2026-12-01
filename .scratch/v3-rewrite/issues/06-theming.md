@@ -1,6 +1,6 @@
 # 06 - 主题、颜色令牌与样式预设
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,9 +12,9 @@ Core/Theming：Theme{Tokens, Font...}、4 个内置只读主题、@token 解析�
 
 ## Acceptance criteria
 
-- [ ] 令牌解析、未知令牌回退、字面值透传测试
-- [ ] 切换主题后引用令牌的元素颜色变化，字面值不变
-- [ ] 预设应用只改预设覆盖的参数
+- [x] 令牌解析、未知令牌回退、字面值透传测试
+- [x] 切换主题后引用令牌的元素颜色变化，字面值不变
+- [x] 预设应用只改预设覆盖的参数
 
 ## Blocked by
 
