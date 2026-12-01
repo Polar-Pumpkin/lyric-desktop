@@ -1,10 +1,12 @@
 ﻿using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using LyricOverlay.App.Editor;
 using LyricOverlay.App.Overlay;
 using LyricOverlay.App.Platform;
 using LyricOverlay.App.Shell;
 using LyricOverlay.Core.Config;
+using LyricOverlay.Core.Editor;
 using LyricOverlay.Core.Infrastructure;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
@@ -30,6 +32,8 @@ public partial class App : Application
     private AutoStartManager? _autoStart;
     private DisplayMonitor? _displays;
     private OverlayController? _overlay;
+    private EditorController? _editor;
+    private EditorToolbarWindow? _toolbar;
 
     private static string DataFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LyricOverlay");
@@ -116,6 +120,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        EndEditing();
         if (_overlay is not null)
         {
             SaveConfig();
@@ -147,6 +152,39 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Makes the overlay interactive and opens the canvas editor with its floating toolbar.</summary>
+    private void BeginEditing()
+    {
+        if (_overlay is null || _editor is not null)
+        {
+            return;
+        }
+
+        var overlay = _overlay;
+        overlay.SetEditing(true);
+        var document = new EditorDocument(() => Config.ActiveLayout, SystemClock.Instance);
+        _editor = new EditorController(overlay.Window, document, () => overlay.ApplyConfig(Config));
+        _editor.ExitRequested += () => Dispatcher.BeginInvoke(EndEditing);
+        _toolbar = new EditorToolbarWindow(overlay.Window, _editor, () => Dispatcher.BeginInvoke(EndEditing));
+        _toolbar.Show();
+    }
+
+    /// <summary>Closes the editor, returns the overlay to click-through and persists the edited layout.</summary>
+    private void EndEditing()
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        _toolbar?.Close();
+        _toolbar = null;
+        _editor.Dispose();
+        _editor = null;
+        _overlay?.SetEditing(false);
+        SaveConfig();
+    }
+
     private void OnWoken()
     {
         _overlay?.BringToTop();
@@ -174,10 +212,18 @@ public partial class App : Application
                 _overlay.SetVisible(!_overlay.Visible);
                 break;
             case TrayCommand.ToggleEditor:
-                // The inspector arrives with issue 09; for now edit mode makes the canvas interactive and shows sample content.
-                _overlay.SetEditing(!_overlay.Editing);
+                if (_editor is null)
+                {
+                    BeginEditing();
+                }
+                else
+                {
+                    EndEditing();
+                }
+
                 break;
             case TrayCommand.SwitchLayout when argument is not null:
+                EndEditing();
                 _overlay.SwitchLayout(argument);
                 SaveConfig();
                 break;

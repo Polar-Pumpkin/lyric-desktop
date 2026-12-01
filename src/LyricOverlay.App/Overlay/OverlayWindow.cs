@@ -38,7 +38,7 @@ public sealed class OverlayWindow : Window
         ShowActivated = false;
         Topmost = true;
         ResizeMode = ResizeMode.NoResize;
-        Content = Canvas;
+        Content = new Grid { Children = { Canvas, Adorners } };
         SourceInitialized += (_, _) =>
         {
             _hwnd = new WindowInteropHelper(this).Handle;
@@ -46,8 +46,11 @@ public sealed class OverlayWindow : Window
         };
     }
 
-    /// <summary>The element canvas (editor adorners attach here).</summary>
+    /// <summary>The element canvas. <see cref="Apply"/> owns its children; do not add to it.</summary>
     public Canvas Canvas { get; } = new() { Background = Brushes.Transparent, ClipToBounds = true };
+
+    /// <summary>Top layer for editor chrome (selection frames, grips, guides). Never touched by <see cref="Apply"/>.</summary>
+    public Canvas Adorners { get; } = new() { Background = Brushes.Transparent, ClipToBounds = true };
 
     public IReadOnlyList<ElementHost> Hosts => _hosts;
 
