@@ -1,6 +1,6 @@
 # 02 - v2→v3 配置迁移
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 

@@ -11,10 +11,22 @@ public sealed class Theme
     /// <summary>Token name (without <c>@</c>) to value: ARGB hex for colors, family name for fonts.</summary>
     public Dictionary<string, string> Tokens { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public static readonly IReadOnlyList<string> TokenNames = new[]
+    public static class TokenNames
     {
-        "text", "textSecondary", "accent", "karaokeFill", "karaokeRemaining", "shadow", "font", "chineseFont",
-    };
+        public const string Text = "text";
+        public const string TextSecondary = "textSecondary";
+        public const string Accent = "accent";
+        public const string KaraokeFill = "karaokeFill";
+        public const string KaraokeRemaining = "karaokeRemaining";
+        public const string Shadow = "shadow";
+        public const string Font = "font";
+        public const string ChineseFont = "chineseFont";
+
+        public static readonly IReadOnlyList<string> All = new[]
+        {
+            Text, TextSecondary, Accent, KaraokeFill, KaraokeRemaining, Shadow, Font, ChineseFont,
+        };
+    }
 
     public Theme Clone() => new()
     {
