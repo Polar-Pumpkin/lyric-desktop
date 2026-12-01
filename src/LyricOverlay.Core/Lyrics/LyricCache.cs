@@ -18,6 +18,15 @@ public sealed record CachedLyric
     /// <summary>Translation LRC text; empty when unavailable.</summary>
     public string TranslationText { get; init; } = "";
 
+    /// <summary>Romanization LRC text; empty when unavailable.</summary>
+    public string RomanizationText { get; init; } = "";
+
+    /// <summary>
+    /// Cache format version. Fetched entries below <see cref="LyricCache.CurrentVersion"/>
+    /// predate a field (e.g. romanization) and are treated as misses so they get refetched.
+    /// </summary>
+    public int Version { get; init; }
+
     /// <summary>Time the entry was written, used for expiry.</summary>
     public DateTime FetchedAtUtc { get; init; }
 }
@@ -30,6 +39,9 @@ public sealed record CachedLyric
 /// </summary>
 public sealed class LyricCache
 {
+    /// <summary>2: adds <see cref="CachedLyric.RomanizationText"/>.</summary>
+    public const int CurrentVersion = 2;
+
     private static readonly char[] InvalidFileNameChars = Path.GetInvalidFileNameChars();
 
     private readonly string _directory;
@@ -51,15 +63,17 @@ public sealed class LyricCache
             return null;
         }
 
-        return utcNow - entry.FetchedAtUtc <= _ttl ? entry : null;
+        return entry.Version >= CurrentVersion && utcNow - entry.FetchedAtUtc <= _ttl ? entry : null;
     }
 
-    public void Save(CachedLyric entry) => Write(FilePathFor(_directory, entry.TrackId), entry);
+    public void Save(CachedLyric entry)
+        => Write(FilePathFor(_directory, entry.TrackId), entry with { Version = CurrentVersion });
 
     /// <summary>Manual entries never expire.</summary>
     public CachedLyric? TryGetManual(string trackId) => Read(FilePathFor(_manualDirectory, trackId));
 
-    public void SaveManual(CachedLyric entry) => Write(FilePathFor(_manualDirectory, entry.TrackId), entry);
+    public void SaveManual(CachedLyric entry)
+        => Write(FilePathFor(_manualDirectory, entry.TrackId), entry with { Version = CurrentVersion });
 
     private static CachedLyric? Read(string path)
     {

@@ -1,6 +1,6 @@
 # 04 - 罗马音、副行模式与卡拉 OK 扫色修复
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,9 +12,9 @@ Status: `ready-for-agent`
 
 ## Acceptance criteria
 
-- [ ] romalrc 解析与缓存往返测试
-- [ ] 居中对齐 + FollowAlignment 只从左侧开始填色（回归测试）
-- [ ] 各方向在 0/0.5/1 进度下的渐变停靠点测试
+- [x] romalrc 解析与缓存往返测试
+- [x] 居中对齐 + FollowAlignment 只从左侧开始填色（回归测试）
+- [x] 各方向在 0/0.5/1 进度下的渐变停靠点测试
 
 ## Blocked by
 

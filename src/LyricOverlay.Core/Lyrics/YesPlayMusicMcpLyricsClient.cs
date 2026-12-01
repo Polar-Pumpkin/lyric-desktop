@@ -51,7 +51,7 @@ public sealed class YesPlayMusicMcpLyricsClient : ILyricsClient
             return LyricsFetchResult.Failed;
         }
 
-        // get_lyrics returns {source, id, lrc, translation?} and has no "ok" field; only an
+        // get_lyrics returns {source, id, lrc, translation?, romanization?} and has no "ok" field; only an
         // explicit false (some tools/add-ons use it) means "no lyrics".
         if (payload.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.False)
         {
@@ -65,6 +65,9 @@ public sealed class YesPlayMusicMcpLyricsClient : ILyricsClient
         }
 
         var translation = JsonHelpers.GetString(payload, "translation") ?? "";
-        return LyricsFetchResult.Found(lrc, translation);
+        var romanization = JsonHelpers.GetString(payload, "romanization")
+            ?? JsonHelpers.GetString(payload, "romalrc")
+            ?? "";
+        return LyricsFetchResult.Found(lrc, translation, romanization);
     }
 }

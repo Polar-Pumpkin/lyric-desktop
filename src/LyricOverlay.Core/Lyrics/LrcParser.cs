@@ -55,26 +55,33 @@ public static class LrcParser
         @"^(作词|作曲|编曲|制作人?|监制|演唱|原唱|翻唱|词曲|混音|录音|母带|和声|统筹|企划|出品|发行|版权|词|曲|OP|SP)[:：\s]",
         RegexOptions.Compiled);
 
-    public static IReadOnlyList<LyricLine> Parse(string? lrcText, string? translationText = null)
+    public static IReadOnlyList<LyricLine> Parse(
+        string? lrcText, string? translationText = null, string? romanizationText = null)
     {
         var primary = ParseLines(lrcText);
         if (!string.IsNullOrEmpty(translationText))
         {
-            MergeTranslations(primary, ParseLines(translationText));
+            MergeByTime(primary, ParseLines(translationText), (line, text) => line with { Translation = text });
+        }
+
+        if (!string.IsNullOrEmpty(romanizationText))
+        {
+            MergeByTime(primary, ParseLines(romanizationText), (line, text) => line with { Romanization = text });
         }
 
         return primary;
     }
 
     /// <summary>
-    /// Merges translation lines onto the primary lines they match by time, within
+    /// Merges secondary (translation/romanization) lines onto the primary lines they match by time, within
     /// <see cref="TranslationMatchTolerance"/>. Matching by timestamp (rather than line
     /// order) keeps translations aligned when the original document carries extra leading
     /// lines such as artist/composer credits, or when the two documents' timestamps drift.
     /// </summary>
-    private static void MergeTranslations(List<LyricLine> primary, List<LyricLine> translations)
+    private static void MergeByTime(
+        List<LyricLine> primary, List<LyricLine> secondary, Func<LyricLine, string, LyricLine> apply)
     {
-        foreach (var translation in translations)
+        foreach (var translation in secondary)
         {
             var bestIndex = -1;
             var bestDistance = TranslationMatchTolerance;
@@ -90,7 +97,7 @@ public static class LrcParser
 
             if (bestIndex >= 0)
             {
-                primary[bestIndex] = primary[bestIndex] with { Translation = translation.Text };
+                primary[bestIndex] = apply(primary[bestIndex], translation.Text);
             }
         }
     }

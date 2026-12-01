@@ -58,13 +58,13 @@ public sealed class LyricsResolver
         var manual = _cache.TryGetManual(cacheKey);
         if (manual is not null)
         {
-            return new LyricsResolution(false, true, BuildDocument(manual.LrcText, manual.TranslationText));
+            return new LyricsResolution(false, true, BuildDocument(manual));
         }
 
         var cached = _cache.TryGet(cacheKey, utcNow);
         if (cached is not null)
         {
-            return new LyricsResolution(false, true, BuildDocument(cached.LrcText, cached.TranslationText));
+            return new LyricsResolution(false, true, BuildDocument(cached));
         }
 
         var failed = false;
@@ -77,7 +77,7 @@ public sealed class LyricsResolver
             var mcp = await _mcp.GetLyricsAsync(track, cancellationToken);
             if (mcp.Status == LyricsFetchStatus.Found)
             {
-                return CacheAndReturn(cacheKey, "mcp", mcp.LrcText, mcp.TranslationText, utcNow);
+                return CacheAndReturn(cacheKey, "mcp", mcp, utcNow);
             }
 
             failed |= mcp.Status == LyricsFetchStatus.Failed;
@@ -88,7 +88,7 @@ public sealed class LyricsResolver
             var netease = await _netease.GetLyricsAsync(track, cancellationToken);
             if (netease.Status == LyricsFetchStatus.Found)
             {
-                return CacheAndReturn(cacheKey, "netease", netease.LrcText, netease.TranslationText, utcNow);
+                return CacheAndReturn(cacheKey, "netease", netease, utcNow);
             }
 
             failed |= netease.Status == LyricsFetchStatus.Failed;
@@ -97,7 +97,7 @@ public sealed class LyricsResolver
         var lrclib = await _lrclib.GetLyricsAsync(track, cancellationToken);
         if (lrclib.Status == LyricsFetchStatus.Found)
         {
-            return CacheAndReturn(cacheKey, "lrclib", lrclib.LrcText, "", utcNow);
+            return CacheAndReturn(cacheKey, "lrclib", lrclib with { TranslationText = "", RomanizationText = "" }, utcNow);
         }
 
         if (failed || lrclib.Status == LyricsFetchStatus.Failed)
@@ -106,7 +106,7 @@ public sealed class LyricsResolver
         }
 
         // Record which chain produced the (empty) result; MCP tracks never consult Netease.
-        return CacheAndReturn(cacheKey, track.Source is null ? "netease" : "mcp", "", "", utcNow);
+        return CacheAndReturn(cacheKey, track.Source is null ? "netease" : "mcp", LyricsFetchResult.NoLyrics, utcNow);
     }
 
     /// <summary>
@@ -122,7 +122,7 @@ public sealed class LyricsResolver
             LrcText = lrcText,
             FetchedAtUtc = utcNow,
         };
-        var document = BuildDocument(entry.LrcText, entry.TranslationText);
+        var document = BuildDocument(entry);
         if (document is null)
         {
             return null;
@@ -133,23 +133,24 @@ public sealed class LyricsResolver
     }
 
     private LyricsResolution CacheAndReturn(
-        string cacheKey, string source, string lrcText, string translationText, DateTime utcNow)
+        string cacheKey, string source, LyricsFetchResult result, DateTime utcNow)
     {
         var entry = new CachedLyric
         {
             TrackId = cacheKey,
             Source = source,
-            LrcText = lrcText,
-            TranslationText = translationText,
+            LrcText = result.LrcText,
+            TranslationText = result.TranslationText,
+            RomanizationText = result.RomanizationText,
             FetchedAtUtc = utcNow,
         };
         _cache.Save(entry);
-        return new LyricsResolution(false, false, BuildDocument(entry.LrcText, entry.TranslationText));
+        return new LyricsResolution(false, false, BuildDocument(entry));
     }
 
-    private static LyricsDocument? BuildDocument(string lrcText, string translationText)
+    private static LyricsDocument? BuildDocument(CachedLyric entry)
     {
-        var lines = LrcParser.Parse(lrcText, translationText);
+        var lines = LrcParser.Parse(entry.LrcText, entry.TranslationText, entry.RomanizationText);
         if (lines.Count == 0)
         {
             return null;

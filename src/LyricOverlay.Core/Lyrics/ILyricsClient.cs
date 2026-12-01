@@ -20,10 +20,12 @@ public enum LyricsFetchStatus
 /// <param name="Status">Tri-state outcome; see <see cref="LyricsFetchStatus"/>.</param>
 /// <param name="LrcText">Synced LRC text; non-empty only when <see cref="Status"/> is <see cref="LyricsFetchStatus.Found"/>.</param>
 /// <param name="TranslationText">Translation LRC text; empty when unavailable.</param>
-public sealed record LyricsFetchResult(LyricsFetchStatus Status, string LrcText, string TranslationText)
+/// <param name="RomanizationText">Romanization (e.g. romaji) LRC text; empty when unavailable.</param>
+public sealed record LyricsFetchResult(
+    LyricsFetchStatus Status, string LrcText, string TranslationText, string RomanizationText = "")
 {
-    public static LyricsFetchResult Found(string lrcText, string translationText = "")
-        => new(LyricsFetchStatus.Found, lrcText, translationText);
+    public static LyricsFetchResult Found(string lrcText, string translationText = "", string romanizationText = "")
+        => new(LyricsFetchStatus.Found, lrcText, translationText, romanizationText);
 
     public static LyricsFetchResult NoLyrics => new(LyricsFetchStatus.NoLyrics, "", "");
 

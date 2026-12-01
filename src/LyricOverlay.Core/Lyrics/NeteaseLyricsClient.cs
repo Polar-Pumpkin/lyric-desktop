@@ -83,12 +83,14 @@ public sealed class NeteaseLyricsClient : ILyricsClient
             return LyricsFetchResult.NoLyrics;
         }
 
-        var translationText = root.TryGetProperty("tlyric", out var tlyric)
-            && tlyric.ValueKind == JsonValueKind.Object
-            ? JsonHelpers.GetString(tlyric, "lyric") ?? ""
-            : "";
-        return LyricsFetchResult.Found(lrcText, translationText);
+        return LyricsFetchResult.Found(lrcText, NestedLyric(root, "tlyric"), NestedLyric(root, "romalrc"));
     }
+
+    /// <summary>Reads <c>root.&lt;name&gt;.lyric</c> (tlyric = translation, romalrc = romanization); empty when absent.</summary>
+    private static string NestedLyric(JsonElement root, string name)
+        => root.TryGetProperty(name, out var node) && node.ValueKind == JsonValueKind.Object
+            ? JsonHelpers.GetString(node, "lyric") ?? ""
+            : "";
 
     private static bool TryGetInt(JsonElement parent, string propertyName, out int value)
         => JsonHelpers.TryGetInt(parent, propertyName, out value);
