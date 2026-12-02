@@ -1,6 +1,7 @@
 using LyricOverlay.Core.Config;
 using LyricOverlay.Core.Layout;
 using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.Theming;
 
 namespace LyricOverlay.Core.Editor;
 
@@ -258,6 +259,26 @@ public sealed class EditorDocument
     public bool Rename(string id, string name) => SetParam([id], "Name", name.Trim());
 
     public bool SetVisible(string id, bool visible) => SetParam([id], "Visible", visible);
+
+    /// <summary>Applies a style preset to every selected element of the preset's type as one undo step.</summary>
+    public bool ApplyStylePreset(StylePreset preset)
+    {
+        var targets = SelectedElements.Where(e => e.Type == preset.Type).ToList();
+        if (targets.Count == 0)
+        {
+            return false;
+        }
+
+        Checkpoint();
+        foreach (var element in targets)
+        {
+            preset.Apply(element);
+            ConfigNormalizer.NormalizeElement(element);
+        }
+
+        ContentChanged?.Invoke();
+        return true;
+    }
 
     // ---- position ----
 

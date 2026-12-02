@@ -13,6 +13,7 @@ using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Playback.Mcp;
 using LyricOverlay.Core.Spectrum;
 using LyricOverlay.Core.Startup;
+using LyricOverlay.Core.Theming;
 using LyricOverlay.Core.Volume;
 
 namespace LyricOverlay.App;
@@ -34,6 +35,7 @@ public partial class App : Application
     private OverlayController? _overlay;
     private EditorController? _editor;
     private EditorToolbarWindow? _toolbar;
+    private InspectorWindow? _inspector;
 
     private static string DataFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LyricOverlay");
@@ -167,6 +169,9 @@ public partial class App : Application
         _editor.ExitRequested += () => Dispatcher.BeginInvoke(EndEditing);
         _toolbar = new EditorToolbarWindow(overlay.Window, _editor, () => Dispatcher.BeginInvoke(EndEditing));
         _toolbar.Show();
+        // Editing always runs against an existing layout; a config with none cannot reach this point.
+        _inspector = new InspectorWindow(overlay.Window, _editor, () => ThemeCatalog.Resolve(Config, Config.ActiveLayout!));
+        _inspector.Show();
     }
 
     /// <summary>Closes the editor, returns the overlay to click-through and persists the edited layout.</summary>
@@ -177,6 +182,8 @@ public partial class App : Application
             return;
         }
 
+        _inspector?.Close();
+        _inspector = null;
         _toolbar?.Close();
         _toolbar = null;
         _editor.Dispose();

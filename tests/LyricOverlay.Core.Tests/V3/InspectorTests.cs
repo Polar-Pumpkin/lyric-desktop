@@ -1,6 +1,7 @@
 using LyricOverlay.Core.Config;
 using LyricOverlay.Core.Editor;
 using LyricOverlay.Core.Playback;
+using LyricOverlay.Core.Theming;
 
 namespace LyricOverlay.Core.Tests.V3;
 
@@ -248,5 +249,44 @@ public sealed class InspectorTests
 
         doc.Undo();
         Assert.Equal(first, layout.Elements[0].Id);
+    }
+
+    // ---- style presets ----
+
+    [Fact]
+    public void ApplyStylePreset_SetsPresetValues_AsOneUndoStep()
+    {
+        var (doc, layout, _) = Create(ElementType.Cover);
+        doc.SelectAll();
+        var circle = StylePresets.For(ElementType.Cover).Single(p => p.Id == "cover-circle");
+        var before = ((CoverProps)layout.Elements[0].Props).CornerRadius;
+
+        Assert.True(doc.ApplyStylePreset(circle));
+        Assert.NotEqual(before, ((CoverProps)layout.Elements[0].Props).CornerRadius);
+
+        Assert.True(doc.Undo());
+        Assert.Equal(before, ((CoverProps)layout.Elements[0].Props).CornerRadius);
+        Assert.False(doc.CanUndo);
+    }
+
+    [Fact]
+    public void ApplyStylePreset_OnlyTouchesElementsOfThePresetType()
+    {
+        var (doc, layout, _) = Create(ElementType.Cover, ElementType.Lyrics);
+        doc.SelectAll();
+        var lyricsBefore = ((LyricsProps)layout.Elements[1].Props).LineSpacing;
+
+        Assert.True(doc.ApplyStylePreset(StylePresets.For(ElementType.Cover)[1]));
+        Assert.Equal(lyricsBefore, ((LyricsProps)layout.Elements[1].Props).LineSpacing);
+    }
+
+    [Fact]
+    public void ApplyStylePreset_WithoutMatchingSelection_IsNoOp()
+    {
+        var (doc, layout, _) = Create(ElementType.Cover, ElementType.Lyrics);
+        doc.SelectOnly(layout.Elements[1].Id);
+
+        Assert.False(doc.ApplyStylePreset(StylePresets.For(ElementType.Cover)[0]));
+        Assert.False(doc.CanUndo);
     }
 }

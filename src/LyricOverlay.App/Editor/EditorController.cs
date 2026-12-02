@@ -490,6 +490,20 @@ internal sealed class EditorController : IDisposable
             .Select(h => new HitTarget(h.Element.Id, h.Bounds))
             .ToList();
 
+    /// <summary>The selection's bounding box in screen DIPs, or null when nothing visible is selected.</summary>
+    internal LayoutRect? SelectionScreenBounds()
+    {
+        var rects = _document.Selection.Select(BoundsOf).OfType<LayoutRect>().ToList();
+        if (rects.Count == 0)
+        {
+            return null;
+        }
+
+        var union = EditorHitTest.Union(rects);
+        var area = _window.Display?.WorkArea ?? new LayoutRect(_window.Left, _window.Top, 0, 0);
+        return union with { Left = union.Left + area.Left, Top = union.Top + area.Top };
+    }
+
     private LayoutRect? BoundsOf(string id)
     {
         var host = _window.Hosts.FirstOrDefault(h => h.Element.Id == id);
