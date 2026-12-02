@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace LyricOverlay.Core.Infrastructure;
 
-/// <summary>Shared JSON serializer options for persisted files (config and lyric cache).</summary>
+/// <summary>Shared JSON serializer options for persisted files (lyric cache).</summary>
 internal static class JsonDefaults
 {
     public static readonly JsonSerializerOptions Options = new()
@@ -13,7 +13,6 @@ internal static class JsonDefaults
         Converters =
         {
             new NullTolerantEnumConverterFactory(),
-            new ElementConfigConverter(),
         },
     };
 }

@@ -36,6 +36,8 @@ public partial class App : Application
     private EditorController? _editor;
     private EditorToolbarWindow? _toolbar;
     private InspectorWindow? _inspector;
+    private HotkeyService? _hotkeys;
+    private ForegroundMonitor? _foreground;
 
     private static string DataFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LyricOverlay");
@@ -99,6 +101,9 @@ public partial class App : Application
         _displays = new DisplayMonitor(Displays.GetAll);
         _displays.Start();
 
+        var foreground = _foreground = new ForegroundMonitor();
+        foreground.Start();
+
         _overlay = new OverlayController(
             config,
             orchestrator,
@@ -107,17 +112,24 @@ public partial class App : Application
             new VolumeMonitor(new CoreAudioVolumeProvider(), clock),
             _displays,
             RendererRegistry.CreateDefault(new CoverImageCache(http)),
-            Displays.CursorPosition);
+            Displays.CursorPosition,
+            () => (foreground.ProcessName, foreground.IsFullscreen));
 
         _trayIcon = new TrayIcon(TrayState);
         _trayIcon.Invoked += (_, args) => OnTrayCommand(args.Command, args.Argument);
         _overlay.BalloonRequested += (_, message) => _trayIcon?.ShowBalloon(message);
+
+        _hotkeys = new HotkeyService();
+        _hotkeys.Pressed += (_, action) => OnHotkey(action);
 
         _overlay.Start();
         if (loaded.Error is { } error)
         {
             _trayIcon.ShowBalloon(error, 6000);
         }
+
+        // A config-load error balloon takes priority; hotkey problems still show red on the settings page.
+        ApplyHotkeys(notify: loaded.Error is null);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -130,6 +142,8 @@ public partial class App : Application
         }
 
         _displays?.Dispose();
+        _foreground?.Dispose();
+        _hotkeys?.Dispose();
         _trayIcon?.Dispose();
         _instance?.Dispose();
         base.OnExit(e);
@@ -177,8 +191,59 @@ public partial class App : Application
             () => ThemeCatalog.Resolve(Config, Config.ActiveLayout!),
             Config,
             OnGlobalParamChanged,
-            () => _toolbar?.ToggleThemeEditor());
+            () => _toolbar?.ToggleThemeEditor(),
+            new HotkeyBridge(
+                () => _hotkeys?.Problems ?? new Dictionary<HotkeyAction, HotkeyProblem>(),
+                () =>
+                {
+                    SaveConfig();
+                    return ApplyHotkeys(notify: false);
+                },
+                recording => _hotkeys?.SetSuspended(recording, Config.Hotkeys)));
         _inspector.Show();
+    }
+
+    /// <summary>Re-registers the configured hotkeys; problems never throw and optionally raise one balloon.</summary>
+    private IReadOnlyDictionary<HotkeyAction, HotkeyProblem> ApplyHotkeys(bool notify)
+    {
+        if (_hotkeys is null)
+        {
+            return new Dictionary<HotkeyAction, HotkeyProblem>();
+        }
+
+        var problems = _hotkeys.Apply(Config.Hotkeys);
+        if (notify && problems.Count > 0)
+        {
+            var lines = problems.Select(p => $"{HotkeyBindings.Label(p.Key)} {HotkeyBindings.Get(Config.Hotkeys, p.Key)}：{HotkeyBindings.Describe(p.Value)}");
+            _trayIcon?.ShowBalloon("部分热键不可用，可在编辑模式「全局 → 热键」中修改\n" + string.Join("\n", lines), 6000);
+        }
+
+        return problems;
+    }
+
+    private void OnHotkey(HotkeyAction action)
+    {
+        if (_overlay is null)
+        {
+            return;
+        }
+
+        switch (action)
+        {
+            case HotkeyAction.ToggleOverlay:
+                OnTrayCommand(TrayCommand.ToggleOverlay, null);
+                break;
+            case HotkeyAction.ToggleEditor:
+                OnTrayCommand(TrayCommand.ToggleEditor, null);
+                break;
+            case HotkeyAction.NextLayout when LayoutSchemes.Next(Config) is { } next:
+                OnTrayCommand(TrayCommand.SwitchLayout, next.Id);
+                _trayIcon?.ShowBalloon($"布局方案：{next.Name}", 1500);
+                break;
+            case HotkeyAction.ToggleClickThroughHover:
+                _overlay.SetDimmed(!_overlay.Dimmed);
+                break;
+        }
     }
 
     /// <summary>A canvas/global inspector edit: re-applies the config to the overlay, syncs auto-start and persists.</summary>

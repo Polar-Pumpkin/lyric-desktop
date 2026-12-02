@@ -8,6 +8,7 @@ using LyricOverlay.Core.Playback;
 using LyricOverlay.Core.Presentation;
 using LyricOverlay.Core.Spectrum;
 using LyricOverlay.Core.Theming;
+using LyricOverlay.Core.Visibility;
 using LyricOverlay.Core.Volume;
 
 namespace LyricOverlay.App.Overlay;
@@ -15,7 +16,9 @@ namespace LyricOverlay.App.Overlay;
 /// <summary>
 /// Owns the overlay window for the active layout and drives it: follows display changes,
 /// polls the player, starts audio capture only while something visible needs it, and
-/// ticks every element once per rendered frame (30 Hz while editing).
+/// ticks every element once per rendered frame (30 Hz while editing). Outside edit mode the
+/// 智能显隐 rules (<see cref="VisibilityEngine"/>) are evaluated every frame and faded in over
+/// <see cref="VisibilityFader.FadeSeconds"/>; a rule's layout switch is temporary and never saved.
 /// </summary>
 internal sealed class OverlayController : IDisposable
 {
@@ -27,6 +30,9 @@ internal sealed class OverlayController : IDisposable
     private readonly VolumeMonitor _volume;
     private readonly DisplayMonitor _displays;
     private readonly Func<(double X, double Y)?> _cursor;
+    private readonly Func<(string? Process, bool Fullscreen)> _foreground;
+    private readonly VisibilityFader _fader = new();
+    private readonly PauseTimer _pause = new();
     private readonly OverlayWindow _window;
     private readonly OverlayClock _frames = new();
     private readonly FrameThrottle _editThrottle = new();
@@ -36,7 +42,10 @@ internal sealed class OverlayController : IDisposable
     private LyricsDocument? _lyrics;
     private bool _visible = true;
     private bool _editing;
+    private bool _dimmed;
     private bool _rendering;
+    private string? _layoutOverride;
+    private long? _lastFrameMs;
 
     public OverlayController(
         AppConfig config,
@@ -46,7 +55,8 @@ internal sealed class OverlayController : IDisposable
         VolumeMonitor volume,
         DisplayMonitor displays,
         RendererRegistry registry,
-        Func<(double X, double Y)?> cursor)
+        Func<(double X, double Y)?> cursor,
+        Func<(string? Process, bool Fullscreen)>? foreground = null)
     {
         Config = config;
         _orchestrator = orchestrator;
@@ -55,6 +65,7 @@ internal sealed class OverlayController : IDisposable
         _volume = volume;
         _displays = displays;
         _cursor = cursor;
+        _foreground = foreground ?? (() => (null, false));
         _window = new OverlayWindow(registry);
 
         _orchestrator.BalloonRequested += (_, message) => BalloonRequested?.Invoke(this, message);
@@ -73,6 +84,34 @@ internal sealed class OverlayController : IDisposable
 
     public bool Editing => _editing;
 
+    /// <summary>The 临时穿透变淡 state toggled by hotkey: the overlay drops to <c>Visibility.HoverOpacity</c> (never while editing).</summary>
+    public bool Dimmed => _dimmed;
+
+    /// <summary>Layout a 智能显隐 rule switched to (shown instead of the active one), or null.</summary>
+    public string? LayoutOverride => _layoutOverride;
+
+    /// <summary>The layout on screen: the rule override when it still exists, else the active layout.</summary>
+    public LayoutScheme? DisplayedLayout
+        => _layoutOverride is { } id && Config.Layouts.FirstOrDefault(l => l.Id == id) is { } layout
+            ? layout
+            : Config.ActiveLayout;
+
+    public void SetDimmed(bool dimmed)
+    {
+        _dimmed = dimmed;
+        ApplyDim();
+    }
+
+    private void ApplyDim()
+    {
+        var dim = _dimmed && !_editing ? Math.Clamp(Config.Visibility.HoverOpacity, 0.05, 1) : 1;
+        var opacity = dim * (_editing ? 1 : _fader.Global);
+        if (Math.Abs(_window.Opacity - opacity) > 0.001 || (opacity is 0 or 1 && _window.Opacity != opacity))
+        {
+            _window.Opacity = opacity;
+        }
+    }
+
     public void Start()
     {
         PlaceOnDisplay(_displays.Current);
@@ -87,7 +126,7 @@ internal sealed class OverlayController : IDisposable
     public void ApplyConfig(AppConfig config)
     {
         Config = config;
-        var layout = config.ActiveLayout;
+        var layout = DisplayedLayout;
         if (layout is null)
         {
             return;
@@ -141,6 +180,17 @@ internal sealed class OverlayController : IDisposable
 
         _editing = editing;
         _window.ClickThrough = !editing;
+
+        // Rules pause while editing: show the real active layout, fully opaque.
+        _fader.Reset();
+        _lastFrameMs = null;
+        foreach (var host in _window.Hosts)
+        {
+            host.SmartOpacity = 1;
+        }
+
+        SetLayoutOverride(null);
+        ApplyDim();
         _editThrottle.Reset();
         if (editing && !_visible)
         {
@@ -165,7 +215,7 @@ internal sealed class OverlayController : IDisposable
 
     private void PlaceOnDisplay(IReadOnlyList<DisplayInfo> displays)
     {
-        var layout = Config.ActiveLayout;
+        var layout = DisplayedLayout;
         if (layout is null)
         {
             return;
@@ -201,12 +251,14 @@ internal sealed class OverlayController : IDisposable
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        var demand = RenderDemand.For(Config.ActiveLayout, Config.Dynamics, _editing, _visible);
+        var nowMs = _clock.MonotonicMs;
+        var hidden = !_editing && UpdateVisibility(nowMs);
+
+        var demand = RenderDemand.For(DisplayedLayout, Config.Dynamics, _editing, _visible && !hidden);
         _spectrum.SetDemand(demand.Spectrum, demand.Features);
         _spectrum.Update();
 
-        var nowMs = _clock.MonotonicMs;
-        if (_editing && !_editThrottle.TryAdvance(nowMs))
+        if (hidden || (_editing && !_editThrottle.TryAdvance(nowMs)))
         {
             return;
         }
@@ -214,6 +266,77 @@ internal sealed class OverlayController : IDisposable
         var audio = new AudioSnapshot(_spectrum.Frame, _spectrum.IsActive, _spectrum.Features, _volume.Update());
         var frame = _frames.Next(nowMs / 1000.0, _editing, Snapshot(nowMs), audio, Config.Dynamics);
         _window.Tick(frame, Config.Dynamics);
+    }
+
+    /// <summary>
+    /// Evaluates the 智能显隐 rules and advances the fade. Returns true when the overlay is fully
+    /// faded out and settled, so the frame can skip ticking elements.
+    /// </summary>
+    private bool UpdateVisibility(long nowMs)
+    {
+        var rules = Config.Visibility;
+        var (process, fullscreen) = _foreground();
+        var pausedFor = _pause.Sample(_orchestrator.IsPlaying, nowMs);
+
+        var hosts = _window.Hosts;
+        var bounds = new LayoutRect[hosts.Count];
+        for (var i = 0; i < hosts.Count; i++)
+        {
+            bounds[i] = hosts[i].IsShown ? hosts[i].Bounds : default;
+        }
+
+        var snapshot = new VisibilitySnapshot(process, fullscreen, _orchestrator.IsPlaying, pausedFor, CanvasCursor(rules), bounds);
+        var decision = VisibilityEngine.Evaluate(rules, snapshot);
+        SetLayoutOverride(decision.LayoutId);
+
+        // A layout switch can rebuild the hosts; per-element values then restart next frame.
+        if (_window.Hosts.Count != decision.PerElementOpacity.Count)
+        {
+            decision = decision with { PerElementOpacity = Enumerable.Repeat(1.0, _window.Hosts.Count).ToArray() };
+        }
+
+        var delta = _lastFrameMs is { } last ? Math.Clamp((nowMs - last) / 1000.0, 0, 1) : 0;
+        _lastFrameMs = nowMs;
+        _fader.Step(decision, delta);
+
+        for (var i = 0; i < _window.Hosts.Count; i++)
+        {
+            _window.Hosts[i].SmartOpacity = _fader.Elements[i];
+        }
+
+        ApplyDim();
+        return _fader.Global <= 0 && !_fader.Animating;
+    }
+
+    /// <summary>Cursor in canvas DIPs, read only when the hover rule is on (PRD: no polling otherwise).</summary>
+    private (double X, double Y)? CanvasCursor(VisibilityRules rules)
+    {
+        if (!rules.HoverDim || _window.Display is not { } display || _cursor() is not { } cursor)
+        {
+            return null;
+        }
+
+        return (cursor.X - display.WorkArea.Left, cursor.Y - display.WorkArea.Top);
+    }
+
+    private void SetLayoutOverride(string? layoutId)
+    {
+        if (string.IsNullOrWhiteSpace(layoutId) || Config.Layouts.All(l => l.Id != layoutId))
+        {
+            layoutId = null;
+        }
+
+        if (_layoutOverride == layoutId)
+        {
+            return;
+        }
+
+        var before = DisplayedLayout;
+        _layoutOverride = layoutId;
+        if (!ReferenceEquals(before, DisplayedLayout))
+        {
+            ApplyConfig(Config);
+        }
     }
 
     private TrackSnapshot Snapshot(long nowMs)

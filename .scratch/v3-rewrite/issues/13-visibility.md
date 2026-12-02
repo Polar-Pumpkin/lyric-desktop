@@ -1,6 +1,6 @@
 # 13 - 智能显隐
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,8 +12,8 @@ Core/Visibility/VisibilityEngine 纯函数（程序名单 > 全屏 > 暂停淡�
 
 ## Acceptance criteria
 
-- [ ] 规则表单测覆盖优先级
-- [ ] 悬停变淡时仍可点击穿透
+- [x] 规则表单测覆盖优先级
+- [x] 悬停变淡时仍可点击穿透
 
 ## Blocked by
 

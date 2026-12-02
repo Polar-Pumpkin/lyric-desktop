@@ -70,6 +70,9 @@ public sealed class ElementHost
     /// <summary>Canvas rectangle in DIPs, from the last layout pass.</summary>
     public LayoutRect Bounds { get; private set; }
 
+    /// <summary>Extra opacity factor from the 智能显隐 hover rule (ignored while editing).</summary>
+    public double SmartOpacity { get; set; } = 1;
+
     /// <summary>Re-applies the element's configuration, theme and the display scale.</summary>
     public void Apply(Element element, RenderStyle style, double scale, double canvasWidth, double canvasHeight)
     {
@@ -108,6 +111,11 @@ public sealed class ElementHost
         if (frame.Editing && !_element.Visible)
         {
             opacity *= GhostOpacityFactor;
+        }
+
+        if (!frame.Editing)
+        {
+            opacity *= Math.Clamp(SmartOpacity, 0, 1);
         }
 
         if (Math.Abs(_root.Opacity - opacity) > 0.001)

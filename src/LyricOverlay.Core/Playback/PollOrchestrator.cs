@@ -43,6 +43,9 @@ public sealed class PollOrchestrator
 
     public bool HasTrack => _lastPoll?.TrackId is not null;
 
+    /// <summary>Whether a track is loaded and advancing (reported by MCP, inferred from position otherwise).</summary>
+    public bool IsPlaying => HasTrack && _tracker.IsPlaying;
+
     /// <summary>Why the last poll did or did not yield a snapshot; used for availability messages.</summary>
     public PlayerSourceStatus SourceStatus => _source.Status;
 

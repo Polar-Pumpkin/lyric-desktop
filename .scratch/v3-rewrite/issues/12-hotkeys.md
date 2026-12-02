@@ -1,6 +1,6 @@
 # 12 - 全局热键
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,8 +12,8 @@ HotkeyService：RegisterHotKey + 消息钩子；默认 Ctrl+Alt+L/E/N/H；全局
 
 ## Acceptance criteria
 
-- [ ] 默认热键可用
-- [ ] 冲突时提示且不崩溃
+- [x] 默认热键可用
+- [x] 冲突时提示且不崩溃
 
 ## Blocked by
 

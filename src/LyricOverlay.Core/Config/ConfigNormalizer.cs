@@ -177,10 +177,11 @@ public static class ConfigNormalizer
 
     private static void NormalizeHotkeys(HotkeyConfig h)
     {
-        h.ToggleOverlay ??= "";
-        h.ToggleEditor ??= "";
-        h.NextLayout ??= "";
-        h.ToggleClickThroughHover ??= "";
+        // Canonicalize ("ctrl + alt + l" -> "Ctrl+Alt+L"); text that does not parse is kept so the settings page can flag it.
+        foreach (var action in HotkeyBindings.All)
+        {
+            HotkeyBindings.Set(h, action, HotkeyBindings.Get(h, action));
+        }
     }
 
     private static void NormalizeVisibility(VisibilityRules v)

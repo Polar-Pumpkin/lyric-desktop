@@ -99,6 +99,18 @@ public static class LayoutSchemes
         return true;
     }
 
+    /// <summary>The layout after the active one in list order, wrapping around; null when there is only one layout.</summary>
+    public static LayoutScheme? Next(AppConfig config)
+    {
+        if (config.Layouts.Count < 2)
+        {
+            return null;
+        }
+
+        var index = config.Layouts.FindIndex(l => l.Id == config.ActiveLayoutId);
+        return config.Layouts[(index + 1) % config.Layouts.Count];
+    }
+
     public static LayoutScheme? Find(AppConfig config, string id)
         => config.Layouts.FirstOrDefault(l => l.Id == id);
 

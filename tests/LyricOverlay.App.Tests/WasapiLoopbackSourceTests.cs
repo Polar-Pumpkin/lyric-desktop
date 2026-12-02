@@ -1,4 +1,4 @@
-using LyricOverlay.App;
+using LyricOverlay.App.Platform;
 
 namespace LyricOverlay.App.Tests;
 

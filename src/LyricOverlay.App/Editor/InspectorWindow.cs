@@ -36,6 +36,7 @@ internal sealed class InspectorWindow : Window
     private readonly AppConfig? _config;
     private readonly Action<ParamSpec>? _globalChanged;
     private readonly Action? _editThemes;
+    private readonly HotkeyBridge? _hotkeys;
     private readonly TextBlock _glyph;
     private readonly TextBlock _title;
     private readonly TextBlock _searchHint;
@@ -54,13 +55,15 @@ internal sealed class InspectorWindow : Window
         Func<ResolvedTheme> theme,
         AppConfig? config = null,
         Action<ParamSpec>? globalChanged = null,
-        Action? editThemes = null)
+        Action? editThemes = null,
+        HotkeyBridge? hotkeys = null)
     {
         _overlay = overlay;
         _controller = controller;
         _config = config;
         _globalChanged = globalChanged;
         _editThemes = editThemes;
+        _hotkeys = hotkeys;
         _light = SystemTheme.AppsUseLightTheme();
         _builder = new InspectorBuilder(theme, Commit);
 
@@ -158,6 +161,13 @@ internal sealed class InspectorWindow : Window
 
         PreviewKeyDown += (_, e) =>
         {
+            // The hotkey recorder swallows every key while it waits for a gesture.
+            if (HotkeyPanel?.HandleKey(e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers) == true)
+            {
+                e.Handled = true;
+                return;
+            }
+
             // Text boxes, combos and sliders own their keys (arrows, Delete, Ctrl+Z); the rest are canvas shortcuts.
             if (Keyboard.FocusedElement is TextBoxBase or Selector or Slider)
             {
@@ -177,6 +187,7 @@ internal sealed class InspectorWindow : Window
         Document.ContentChanged += Refresh;
         Closed += (_, _) =>
         {
+            HotkeyPanel?.Detach();
             Document.SelectionChanged -= OnSelectionChanged;
             Document.ContentChanged -= Refresh;
         };
@@ -201,6 +212,9 @@ internal sealed class InspectorWindow : Window
 
     /// <summary>The 编辑主题… button on the global page (null when not shown).</summary>
     internal Button? EditThemesButton { get; private set; }
+
+    /// <summary>The 热键 section on the global page (null when not shown).</summary>
+    internal HotkeySettingsPanel? HotkeyPanel { get; private set; }
 
     private void OnSelectionChanged()
     {
@@ -286,6 +300,8 @@ internal sealed class InspectorWindow : Window
     {
         _body.Children.Clear();
         EditThemesButton = null;
+        HotkeyPanel?.Detach();
+        HotkeyPanel = null;
         _rows.Clear();
         _chips.Clear();
 
@@ -335,6 +351,13 @@ internal sealed class InspectorWindow : Window
             };
             EditThemesButton.Click += (_, _) => _editThemes();
             _body.Children.Add(EditThemesButton);
+        }
+
+        if (elements.Count == 0 && !searching && _hotkeys is not null && _config is not null)
+        {
+            _body.Children.Add(SectionHeading("热键"));
+            HotkeyPanel = new HotkeySettingsPanel(_config.Hotkeys, _hotkeys);
+            _body.Children.Add(HotkeyPanel);
         }
 
         if (page.Advanced.Count == 0)

@@ -1,6 +1,6 @@
 using LyricOverlay.Core.Config;
 using LyricOverlay.Core.Layout;
-using V2 = LyricOverlay.Core.Configuration;
+using V2 = LyricOverlay.Core.Config.Legacy;
 
 namespace LyricOverlay.Core.Tests.V3;
 
@@ -144,7 +144,7 @@ public sealed class ConfigMigratorTests
         try
         {
             var path = Path.Combine(dir, "config.json");
-            var json = LyricOverlay.Core.Infrastructure.ConfigJson.Serialize(SampleV2());
+            var json = V2.LegacyJson.Serialize(SampleV2());
             File.WriteAllText(path, json);
             var original = File.ReadAllBytes(path);
 

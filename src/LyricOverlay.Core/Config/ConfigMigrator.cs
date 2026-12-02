@@ -1,7 +1,7 @@
 using System.Text.Json;
 using LyricOverlay.Core.Infrastructure;
 using LyricOverlay.Core.Layout;
-using V2 = LyricOverlay.Core.Configuration;
+using V2 = LyricOverlay.Core.Config.Legacy;
 
 namespace LyricOverlay.Core.Config;
 
@@ -35,13 +35,7 @@ public static class ConfigMigrator
             return Migrate(v2, canvas);
         };
 
-    public static V2.AppConfig ParseV2(string json)
-    {
-        var v2 = JsonSerializer.Deserialize<V2.AppConfig>(json, JsonDefaults.Options)
-            ?? throw new JsonException("旧版配置为空");
-        V2.ConfigStore.Normalize(v2);
-        return v2;
-    }
+    public static V2.AppConfig ParseV2(string json) => V2.LegacyJson.Parse(json);
 
     public static AppConfig Migrate(V2.AppConfig v2, (double Width, double Height)? fallbackCanvas = null)
     {

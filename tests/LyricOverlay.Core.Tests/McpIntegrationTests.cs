@@ -1,4 +1,3 @@
-using LyricOverlay.Core.Configuration;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
 
@@ -143,35 +142,6 @@ public sealed class McpIntegrationTests : IDisposable
         // Auto switched to MCP while the last successful poll came from the legacy API.
         source.Scales = PlayerScales.Mcp;
         Assert.Equal(240, orchestrator.CurrentDurationSeconds, 3);
-    }
-
-    [Fact]
-    public void ConfigNormalize_FillsAndClampsYesPlayMusicSettings()
-    {
-        var config = new AppConfig
-        {
-            YesPlayMusicMcpPort = 0,
-            YesPlayMusicMcpToken = null!,
-            YesPlayMusicMode = (YesPlayMusicMode)99,
-            Version = 1,
-        };
-
-        ConfigStore.Normalize(config);
-
-        Assert.Equal(18888, config.YesPlayMusicMcpPort);
-        Assert.Equal("", config.YesPlayMusicMcpToken);
-        Assert.Equal(YesPlayMusicMode.Auto, config.YesPlayMusicMode);
-        Assert.Equal(AppConfig.CurrentVersion, config.Version);
-        Assert.Equal(2, AppConfig.CurrentVersion);
-    }
-
-    [Fact]
-    public void ConfigNormalize_KeepsCustomPort()
-    {
-        var config = new AppConfig { YesPlayMusicMcpPort = 19000, YesPlayMusicMode = YesPlayMusicMode.Mcp };
-        ConfigStore.Normalize(config);
-        Assert.Equal(19000, config.YesPlayMusicMcpPort);
-        Assert.Equal(YesPlayMusicMode.Mcp, config.YesPlayMusicMode);
     }
 
     private sealed class StubLyricsClient : ILyricsClient
