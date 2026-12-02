@@ -7,6 +7,7 @@ using LyricOverlay.App.Platform;
 using LyricOverlay.Core.Config;
 using LyricOverlay.Core.Editor;
 using LyricOverlay.Core.Layout;
+using LyricOverlay.Core.Theming;
 
 namespace LyricOverlay.App.Editor;
 
@@ -24,12 +25,14 @@ internal sealed class EditorToolbarWindow : Window
     private readonly OverlayWindow _overlay;
     private readonly bool _light;
     private readonly Action _done;
+    private readonly LayoutActions? _layouts;
 
-    public EditorToolbarWindow(OverlayWindow overlay, EditorController controller, Action done)
+    public EditorToolbarWindow(OverlayWindow overlay, EditorController controller, Action done, LayoutActions? layouts = null)
     {
         _overlay = overlay;
         _controller = controller;
         _done = done;
+        _layouts = layouts;
         _light = SystemTheme.AppsUseLightTheme();
 
         Title = "LyricOverlay 编辑工具条";
@@ -53,12 +56,14 @@ internal sealed class EditorToolbarWindow : Window
         LayerButton = Tool("", "层级", "调整层级", ShowLayerMenu);
         LayersButton = Tool("", "图层", "图层面板：选择、显示/隐藏、重命名、拖动排序", ToggleLayerPanel);
         PresetButton = Tool("", "位置", "移到预设位置", ShowPresetMenu);
+        LayoutButton = Tool("", "布局", "布局方案：切换、新建、导入导出", ShowLayoutMenu);
+        ThemeButton = Tool("", "主题", "为当前布局方案选择主题", ShowThemeMenu);
         DoneButton = Tool("", "完成", "完成编辑 (Esc)", () => _done());
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6, 8, 6) };
         foreach (var child in new UIElement[]
         {
-            AddButton, Separator(), UndoButton, RedoButton, Separator(), DuplicateButton, DeleteButton,
+            LayoutButton, ThemeButton, Separator(), AddButton, Separator(), UndoButton, RedoButton, Separator(), DuplicateButton, DeleteButton,
             Separator(), AlignButton, LayerButton, PresetButton, LayersButton, Separator(), DoneButton,
         })
         {
@@ -92,11 +97,22 @@ internal sealed class EditorToolbarWindow : Window
 
         Document.SelectionChanged += Refresh;
         Document.ContentChanged += Refresh;
+        if (_layouts is not null)
+        {
+            _layouts.Changed += Refresh;
+        }
+
         Closed += (_, _) =>
         {
             Document.SelectionChanged -= Refresh;
             Document.ContentChanged -= Refresh;
+            if (_layouts is not null)
+            {
+                _layouts.Changed -= Refresh;
+            }
+
             LayerPanel?.Close();
+            ThemeEditor?.Close();
         };
         Refresh();
     }
@@ -122,6 +138,15 @@ internal sealed class EditorToolbarWindow : Window
 
     internal Button PresetButton { get; }
 
+    /// <summary>Opens the layout scheme menu (switch / new / duplicate / rename / delete / import / export).</summary>
+    internal Button LayoutButton { get; }
+
+    /// <summary>Opens the theme menu (pick a theme for the active layout, open the theme editor).</summary>
+    internal Button ThemeButton { get; }
+
+    /// <summary>The theme editor card while it is open, otherwise null.</summary>
+    internal ThemeEditorWindow? ThemeEditor { get; private set; }
+
     internal Button DoneButton { get; }
 
     private EditorDocument Document => _controller.Document;
@@ -137,6 +162,38 @@ internal sealed class EditorToolbarWindow : Window
         LayerButton.IsEnabled = state.HasSelection;
         PresetButton.IsEnabled = state.HasSelection;
         AlignButton.IsEnabled = state.CanAlign;
+        LayoutButton.IsEnabled = _layouts is not null;
+        ThemeButton.IsEnabled = _layouts is not null;
+        if (_layouts?.Active is { } active && LayoutButton.Content is StackPanel { Children.Count: > 1 } content
+            && content.Children[1] is TextBlock label)
+        {
+            label.Text = active.Name;
+        }
+    }
+
+    internal void ToggleThemeEditor()
+    {
+        if (_layouts is null)
+        {
+            return;
+        }
+
+        if (ThemeEditor is { } open)
+        {
+            open.Close();
+            return;
+        }
+
+        var editor = new ThemeEditorWindow(_overlay, _layouts);
+        editor.Closed += (_, _) =>
+        {
+            if (ThemeEditor == editor)
+            {
+                ThemeEditor = null;
+            }
+        };
+        ThemeEditor = editor;
+        editor.Show();
     }
 
     private void ToggleLayerPanel()
@@ -172,6 +229,52 @@ internal sealed class EditorToolbarWindow : Window
     }
 
     // ───────────────────────────── menus ─────────────────────────────
+
+    private void ShowLayoutMenu()
+    {
+        if (_layouts is not { } layouts)
+        {
+            return;
+        }
+
+        var menu = NewMenu(LayoutButton);
+        foreach (var layout in layouts.Config.Layouts)
+        {
+            var id = layout.Id;
+            var current = string.Equals(id, layouts.Config.ActiveLayoutId, StringComparison.OrdinalIgnoreCase);
+            menu.Items.Add(Item(layout.Name, () => layouts.Switch(id), current ? "" : ""));
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("新建方案…", layouts.New, ""));
+        menu.Items.Add(Item("复制当前方案", layouts.Duplicate, ""));
+        menu.Items.Add(Item("重命名当前方案…", layouts.Rename, ""));
+        menu.Items.Add(Item("删除当前方案", layouts.Delete, "", layouts.CanDelete));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("导入方案…", layouts.Import, ""));
+        menu.Items.Add(Item("导出当前方案…", layouts.Export, ""));
+        menu.IsOpen = true;
+    }
+
+    private void ShowThemeMenu()
+    {
+        if (_layouts is not { } layouts)
+        {
+            return;
+        }
+
+        var menu = NewMenu(ThemeButton);
+        foreach (var theme in ThemeCatalog.All(layouts.Config.Themes))
+        {
+            var id = theme.Id;
+            var current = string.Equals(id, layouts.Active?.ThemeId, StringComparison.OrdinalIgnoreCase);
+            menu.Items.Add(Item(theme.Name, () => layouts.AssignTheme(id), current ? "" : ""));
+        }
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("编辑主题…", ToggleThemeEditor, ""));
+        menu.IsOpen = true;
+    }
 
     private void ShowAddMenu()
     {

@@ -35,6 +35,7 @@ internal sealed class InspectorWindow : Window
     private readonly InspectorBuilder _builder;
     private readonly AppConfig? _config;
     private readonly Action<ParamSpec>? _globalChanged;
+    private readonly Action? _editThemes;
     private readonly TextBlock _glyph;
     private readonly TextBlock _title;
     private readonly TextBlock _searchHint;
@@ -52,12 +53,14 @@ internal sealed class InspectorWindow : Window
         EditorController controller,
         Func<ResolvedTheme> theme,
         AppConfig? config = null,
-        Action<ParamSpec>? globalChanged = null)
+        Action<ParamSpec>? globalChanged = null,
+        Action? editThemes = null)
     {
         _overlay = overlay;
         _controller = controller;
         _config = config;
         _globalChanged = globalChanged;
+        _editThemes = editThemes;
         _light = SystemTheme.AppsUseLightTheme();
         _builder = new InspectorBuilder(theme, Commit);
 
@@ -196,6 +199,9 @@ internal sealed class InspectorWindow : Window
 
     private string Query => SearchBox.Text.Trim();
 
+    /// <summary>The 编辑主题… button on the global page (null when not shown).</summary>
+    internal Button? EditThemesButton { get; private set; }
+
     private void OnSelectionChanged()
     {
         Refresh();
@@ -279,6 +285,7 @@ internal sealed class InspectorWindow : Window
     private void Rebuild(IReadOnlyList<Element> elements, InspectorPage page)
     {
         _body.Children.Clear();
+        EditThemesButton = null;
         _rows.Clear();
         _chips.Clear();
 
@@ -312,6 +319,22 @@ internal sealed class InspectorWindow : Window
             }
 
             _body.Children.Add(AddRow(field));
+        }
+
+        if (elements.Count == 0 && !searching && _editThemes is not null)
+        {
+            _body.Children.Add(SectionHeading("主题"));
+            EditThemesButton = new Button
+            {
+                Content = "编辑主题…",
+                ToolTip = "修改当前布局方案的颜色与字体",
+                Focusable = false,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 2, 0, 8),
+                Padding = new Thickness(12, 4, 12, 4),
+            };
+            EditThemesButton.Click += (_, _) => _editThemes();
+            _body.Children.Add(EditThemesButton);
         }
 
         if (page.Advanced.Count == 0)

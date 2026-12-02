@@ -167,7 +167,8 @@ public partial class App : Application
         var document = new EditorDocument(() => Config.ActiveLayout, SystemClock.Instance);
         _editor = new EditorController(overlay.Window, document, () => overlay.ApplyConfig(Config));
         _editor.ExitRequested += () => Dispatcher.BeginInvoke(EndEditing);
-        _toolbar = new EditorToolbarWindow(overlay.Window, _editor, () => Dispatcher.BeginInvoke(EndEditing));
+        var layouts = new LayoutActions(Config, document, SaveConfig, new WpfLayoutDialogs(overlay.Window));
+        _toolbar = new EditorToolbarWindow(overlay.Window, _editor, () => Dispatcher.BeginInvoke(EndEditing), layouts);
         _toolbar.Show();
         // Editing always runs against an existing layout; a config with none cannot reach this point.
         _inspector = new InspectorWindow(
@@ -175,7 +176,8 @@ public partial class App : Application
             _editor,
             () => ThemeCatalog.Resolve(Config, Config.ActiveLayout!),
             Config,
-            OnGlobalParamChanged);
+            OnGlobalParamChanged,
+            () => _toolbar?.ToggleThemeEditor());
         _inspector.Show();
     }
 

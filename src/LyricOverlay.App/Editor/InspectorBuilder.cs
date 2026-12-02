@@ -32,10 +32,10 @@ internal sealed class InspectorBuilder
     private const double LabelWidth = 84;
 
     private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-    private static readonly Lazy<IReadOnlyList<string>> SystemFonts = new(() =>
+    internal static readonly Lazy<IReadOnlyList<string>> SystemFonts = new(() =>
         Fonts.SystemFontFamilies.Select(f => f.Source).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList());
 
-    private static readonly (string Token, string Label)[] ColorTokens =
+    internal static readonly (string Token, string Label)[] ColorTokens =
     {
         (T.Text, "文字"), (T.TextSecondary, "次要文字"), (T.Accent, "强调色"),
         (T.KaraokeFill, "已唱"), (T.KaraokeRemaining, "未唱"), (T.Shadow, "阴影"),
