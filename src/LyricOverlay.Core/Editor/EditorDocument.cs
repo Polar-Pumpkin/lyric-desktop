@@ -199,6 +199,66 @@ public sealed class EditorDocument
         return true;
     }
 
+    /// <summary>Moves one element to a drop slot in the z-order (layer panel drag). Returns whether it moved.</summary>
+    public bool MoveLayerTo(string id, int toIndex)
+    {
+        var layout = Layout;
+        var index = layout?.Elements.FindIndex(e => e.Id == id) ?? -1;
+        if (layout is null || index < 0 || !LayerOrder.MoveTo(layout.Elements.ToList(), index, toIndex))
+        {
+            return false;
+        }
+
+        Checkpoint();
+        LayerOrder.MoveTo(layout.Elements, index, toIndex);
+        ContentChanged?.Invoke();
+        return true;
+    }
+
+    // ---- parameters ----
+
+    /// <summary>
+    /// Sets one schema parameter on the selected elements, then re-clamps them through the schema. With
+    /// <paramref name="coalesce"/>, repeated edits of the same parameter on the same selection inside the
+    /// undo window (slider drags, typing) form one undo step. Returns whether any value changed.
+    /// </summary>
+    public bool SetParam(string path, object? value, bool coalesce = false)
+        => SetParam(_selection, path, value, coalesce);
+
+    /// <summary>Sets one schema parameter on the given elements. Elements without the parameter are skipped.</summary>
+    public bool SetParam(IReadOnlyList<string> ids, string path, object? value, bool coalesce = false)
+    {
+        var targets = new List<(Element Element, ParamSpec Spec)>();
+        foreach (var id in ids)
+        {
+            if (Find(id) is { } element
+                && InspectorModel.SpecFor(element, path) is { } spec
+                && !InspectorModel.ValueEquals(spec.GetValue(element), value))
+            {
+                targets.Add((element, spec));
+            }
+        }
+
+        if (targets.Count == 0)
+        {
+            return false;
+        }
+
+        Checkpoint(coalesce ? $"param:{path}|{string.Join(",", ids)}" : null);
+        foreach (var (element, spec) in targets)
+        {
+            spec.SetValue(element, InspectorModel.CloneValue(value));
+            ConfigNormalizer.NormalizeElement(element);
+        }
+
+        ContentChanged?.Invoke();
+        return true;
+    }
+
+    public bool Rename(string id, string name) => SetParam([id], "Name", name.Trim());
+
+    public bool SetVisible(string id, bool visible) => SetParam([id], "Visible", visible);
+
     // ---- position ----
 
     /// <summary>Shifts the selection by whole DIPs. Repeated nudges within a second form one undo step.</summary>
