@@ -46,6 +46,7 @@ internal sealed class InspectorWindow : Window
     private readonly List<(StylePreset Preset, Border Chip)> _chips = new();
     private string _structure = "";
     private bool _userMoved;
+    private readonly DispatcherTimer _dragRefresh = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
     /// <param name="config">When set, the inspector shows the canvas/global page while nothing is selected.</param>
     /// <param name="globalChanged">Called after a global parameter was written to <paramref name="config"/> and normalised.</param>
@@ -183,13 +184,19 @@ internal sealed class InspectorWindow : Window
         Loaded += (_, _) => Place();
         SizeChanged += (_, _) => Place();
 
+        _dragRefresh.Tick += (_, _) =>
+        {
+            _dragRefresh.Stop();
+            Refresh();
+        };
         Document.SelectionChanged += OnSelectionChanged;
-        Document.ContentChanged += Refresh;
+        Document.ContentChanged += OnContentChanged;
         Closed += (_, _) =>
         {
+            _dragRefresh.Stop();
             HotkeyPanel?.Detach();
             Document.SelectionChanged -= OnSelectionChanged;
-            Document.ContentChanged -= Refresh;
+            Document.ContentChanged -= OnContentChanged;
         };
         Refresh();
     }
@@ -220,6 +227,26 @@ internal sealed class InspectorWindow : Window
     {
         Refresh();
         Dispatcher.BeginInvoke(Place, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// A canvas drag changes the document once per mouse move: the card follows the selection on every step,
+    /// but its rows are refreshed at most every 100 ms (and once more after the last step).
+    /// </summary>
+    private void OnContentChanged()
+    {
+        if (!_controller.IsDragging)
+        {
+            _dragRefresh.Stop();
+            Refresh();
+            return;
+        }
+
+        Place();
+        if (!_dragRefresh.IsEnabled)
+        {
+            _dragRefresh.Start();
+        }
     }
 
     /// <summary>Rebuilds the rows when the selection or the applicable parameters changed, else syncs values.</summary>
@@ -474,7 +501,7 @@ internal sealed class InspectorWindow : Window
         => preset.Values.All(pair => InspectorModel.SpecFor(element, pair.Key) is { } spec
                                      && InspectorModel.ValueEquals(spec.GetValue(element), pair.Value));
 
-    /// <summary>Puts the card beside the selection (right side first), clamped to the display's work area.</summary>
+    /// <summary>Puts the card beside the selection (right side first, then left, below, above), clamped to the display's work area.</summary>
     private void Place()
     {
         if (_userMoved || _overlay.Display is not { } display)
@@ -490,6 +517,7 @@ internal sealed class InspectorWindow : Window
         if (_controller.SelectionScreenBounds() is { } bounds)
         {
             left = bounds.Right + Gap;
+            top = bounds.Top;
             if (left + width > area.Right - Edge)
             {
                 left = bounds.Left - Gap - width;
@@ -497,11 +525,21 @@ internal sealed class InspectorWindow : Window
 
             if (left < area.Left + Edge)
             {
-                // Neither side has room (a very wide selection): dock to the right edge.
-                left = area.Right - Edge - width;
+                // Neither side has room (a very wide selection): go below or above it, else dock to the right edge.
+                left = bounds.Right - width;
+                if (area.Bottom - Edge - (bounds.Bottom + Gap) >= height)
+                {
+                    top = bounds.Bottom + Gap;
+                }
+                else if (bounds.Top - Gap - (area.Top + Edge) >= height)
+                {
+                    top = bounds.Top - Gap - height;
+                }
+                else
+                {
+                    left = area.Right - Edge - width;
+                }
             }
-
-            top = bounds.Top;
         }
         else
         {

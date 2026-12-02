@@ -374,6 +374,30 @@ public sealed class InspectorTests
         });
     }
 
+    [Fact]
+    public void Card_follows_the_selection_while_it_is_dragged_and_stays_beside_it()
+    {
+        WithWindow((window, session) =>
+        {
+            var host = session.Window.Hosts[0];
+            var start = new Point(host.Bounds.Left + (host.Bounds.Width / 2), host.Bounds.Top + (host.Bounds.Height / 2));
+            session.Editor.PointerDown(start, ModifierKeys.Alt);
+            var positions = new List<(double Left, double Top)>();
+            foreach (var step in new[] { 40.0, 200.0, 400.0 })
+            {
+                session.Editor.PointerMove(new Point(start.X - step, start.Y + step), ModifierKeys.Alt);
+                positions.Add((window.Left, window.Top));
+
+                var bounds = session.Editor.SelectionScreenBounds()!.Value;
+                var card = new Rect(window.Left, window.Top, 340, 10);
+                Assert.False(card.IntersectsWith(new Rect(bounds.Left, bounds.Top, bounds.Width, bounds.Height)));
+            }
+
+            session.Editor.PointerUp(new Point(start.X - 400, start.Y + 400));
+            Assert.Equal(3, positions.Distinct().Count());
+        });
+    }
+
     private static void WithGlobalWindow(Action<InspectorWindow, EditorControllerTests.Session, AppConfig, List<string>> body)
     {
         DisplayMonitorTests.RunSta(() =>

@@ -430,10 +430,29 @@ internal sealed class EditorController : IDisposable
 
     private void OnContentChanged()
     {
-        _applyLayout();
-        _window.UpdateLayout();
+        // Drag steps arrive once per mouse move (up to 1000 Hz with some mice), so they skip the full
+        // re-apply of every element: a move only shifts offsets, a resize only changes one element.
+        // Undo (Esc mid-drag) swaps in cloned elements, so both paths first check the hosts still hold them.
+        if (_mode == Mode.Move && _moved && HostsHold(_document.SelectedElements))
+        {
+            _window.Relocate();
+        }
+        else if (_mode == Mode.Resize && _moved && _resizeId is { } id && _document.Find(id) is { } resized
+                 && HostsHold([resized]) && _window.Reapply(id))
+        {
+            _window.UpdateLayout();
+        }
+        else
+        {
+            _applyLayout();
+            _window.UpdateLayout();
+        }
+
         Redraw();
     }
+
+    private bool HostsHold(IEnumerable<Element> elements)
+        => elements.All(e => _window.Hosts.Any(h => ReferenceEquals(h.Element, e)));
 
     /// <summary>Runs an operation and makes sure the chrome is repainted even when it raised no change.</summary>
     private void Run(Action operation)

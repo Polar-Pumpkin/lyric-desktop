@@ -26,6 +26,7 @@ public sealed class OverlayWindow : Window
     private IntPtr _hwnd;
     private bool _clickThrough = true;
     private double _scale = 1;
+    private RenderStyle? _style;
 
     public OverlayWindow(RendererRegistry registry)
     {
@@ -91,6 +92,7 @@ public sealed class OverlayWindow : Window
     {
         var area = Display?.WorkArea ?? new LayoutRect(0, 0, Width, Height);
         _scale = LayoutScale.For(area.Height, layout.DesignHeight);
+        _style = style;
 
         var keep = new List<ElementHost>(layout.Elements.Count);
         for (var i = 0; i < layout.Elements.Count; i++)
@@ -134,6 +136,35 @@ public sealed class OverlayWindow : Window
                 Canvas.Children.Insert(Math.Min(i, Canvas.Children.Count), view);
             }
         }
+    }
+
+    /// <summary>
+    /// Re-places every host from its element's current frame offsets, without re-applying style or content.
+    /// The cheap path for a move drag, where only offsets change.
+    /// </summary>
+    public void Relocate()
+    {
+        foreach (var host in _hosts)
+        {
+            host.Reposition();
+        }
+    }
+
+    /// <summary>
+    /// Re-applies one element with the style of the last <see cref="Apply"/> (a resize drag changes only its
+    /// frame). Returns false when there is nothing to reuse and the caller must apply the whole layout.
+    /// </summary>
+    public bool Reapply(string id)
+    {
+        var host = _hosts.Find(h => h.Element.Id == id);
+        if (host is null || _style is null)
+        {
+            return false;
+        }
+
+        var area = Display?.WorkArea ?? new LayoutRect(0, 0, Width, Height);
+        host.Apply(host.Element, _style, _scale, area.Width, area.Height);
+        return true;
     }
 
     public void Tick(FrameContext frame, DynamicsConfig dynamics)
