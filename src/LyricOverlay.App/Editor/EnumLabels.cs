@@ -110,6 +110,13 @@ internal static class EnumLabels
             PartPlacement.Center => "中央",
             _ => p.ToString(),
         },
+        ConnectionMode c => c switch
+        {
+            ConnectionMode.Auto => "自动",
+            ConnectionMode.LegacyApi => "旧版 API",
+            ConnectionMode.Mcp => "MCP",
+            _ => c.ToString(),
+        },
         _ => value.ToString() ?? "",
     };
 }

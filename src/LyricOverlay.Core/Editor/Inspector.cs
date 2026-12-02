@@ -31,11 +31,20 @@ public static class InspectorModel
             return InspectorPage.Empty;
         }
 
-        var fields = SharedSpecs(elements)
+        return Split(SharedSpecs(elements)
             .Where(spec => Matches(spec, query))
-            .Select(spec => Field(spec, elements))
-            .ToList();
+            .Select(spec => Field(spec, elements)));
+    }
 
+    /// <summary>The canvas/global page: <see cref="GlobalSchema"/> rows (connection, lyrics, dynamics, general) read from the config.</summary>
+    public static InspectorPage BuildGlobal(AppConfig config, string? query = null)
+        => Split(GlobalSchema.All
+            .Where(spec => Matches(spec, query))
+            .Select(spec => new InspectorField(spec, spec.GetValue(config), Mixed: false)));
+
+    private static InspectorPage Split(IEnumerable<InspectorField> source)
+    {
+        var fields = source.ToList();
         var basic = fields.Where(f => f.Spec.Tier == ParamTier.Basic).ToList();
         var advanced = fields
             .Where(f => f.Spec.Tier == ParamTier.Advanced)

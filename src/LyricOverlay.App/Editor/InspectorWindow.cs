@@ -18,6 +18,9 @@ namespace LyricOverlay.App.Editor;
 /// <see cref="InspectorBuilder"/>; a basic area (style presets + the few key parameters) is followed by
 /// collapsible advanced groups, with a search box across both. It rebuilds when the selection (or the set of
 /// applicable parameters) changes and otherwise just syncs the editors to the document's values.
+/// With nothing selected and a config supplied it shows the canvas/global page instead
+/// (<see cref="GlobalSchema"/>: connection, lyrics, dynamics, general). Those edits write straight to the
+/// <see cref="AppConfig"/> and are not part of the editor's undo history.
 /// </summary>
 internal sealed class InspectorWindow : Window
 {
@@ -30,6 +33,8 @@ internal sealed class InspectorWindow : Window
     private readonly OverlayWindow _overlay;
     private readonly bool _light;
     private readonly InspectorBuilder _builder;
+    private readonly AppConfig? _config;
+    private readonly Action<ParamSpec>? _globalChanged;
     private readonly TextBlock _glyph;
     private readonly TextBlock _title;
     private readonly TextBlock _searchHint;
@@ -40,12 +45,21 @@ internal sealed class InspectorWindow : Window
     private string _structure = "";
     private bool _userMoved;
 
-    public InspectorWindow(OverlayWindow overlay, EditorController controller, Func<ResolvedTheme> theme)
+    /// <param name="config">When set, the inspector shows the canvas/global page while nothing is selected.</param>
+    /// <param name="globalChanged">Called after a global parameter was written to <paramref name="config"/> and normalised.</param>
+    public InspectorWindow(
+        OverlayWindow overlay,
+        EditorController controller,
+        Func<ResolvedTheme> theme,
+        AppConfig? config = null,
+        Action<ParamSpec>? globalChanged = null)
     {
         _overlay = overlay;
         _controller = controller;
+        _config = config;
+        _globalChanged = globalChanged;
         _light = SystemTheme.AppsUseLightTheme();
-        _builder = new InspectorBuilder(theme, (spec, value, coalesce) => Document.SetParam(spec.Path, value, coalesce));
+        _builder = new InspectorBuilder(theme, Commit);
 
         Title = "LyricOverlay 属性";
         Owner = overlay;
@@ -192,7 +206,9 @@ internal sealed class InspectorWindow : Window
     internal void Refresh()
     {
         var elements = Document.SelectedElements.ToList();
-        var page = InspectorModel.Build(elements, Query);
+        var page = elements.Count == 0 && _config is not null
+            ? InspectorModel.BuildGlobal(_config, Query)
+            : InspectorModel.Build(elements, Query);
         UpdateHeader(elements);
 
         var key = StructureKey(elements, page);
@@ -212,6 +228,26 @@ internal sealed class InspectorWindow : Window
         UpdateChips(elements);
     }
 
+    /// <summary>Routes an editor commit: global specs write to the config, element specs go through the document (undoable).</summary>
+    private void Commit(ParamSpec spec, object? value, bool coalesce)
+    {
+        if (spec.RootType != typeof(AppConfig))
+        {
+            Document.SetParam(spec.Path, value, coalesce);
+            return;
+        }
+
+        if (_config is null)
+        {
+            return;
+        }
+
+        spec.SetValue(_config, value);
+        ConfigNormalizer.Normalize(_config);
+        _globalChanged?.Invoke(spec);
+        Refresh();
+    }
+
     private static IEnumerable<InspectorField> Flatten(InspectorPage page)
         => page.Basic.Concat(page.Advanced.SelectMany(g => g.Fields));
 
@@ -226,8 +262,8 @@ internal sealed class InspectorWindow : Window
         switch (elements.Count)
         {
             case 0:
-                _glyph.Text = "";
-                _title.Text = "属性";
+                _glyph.Text = _config is null ? "" : "";
+                _title.Text = _config is null ? "属性" : "画布 / 全局";
                 break;
             case 1:
                 _glyph.Text = elements[0].Type.Glyph();
@@ -246,7 +282,7 @@ internal sealed class InspectorWindow : Window
         _rows.Clear();
         _chips.Clear();
 
-        if (elements.Count == 0)
+        if (elements.Count == 0 && _config is null)
         {
             _body.Children.Add(Hint("选中画布上的元素后，可在这里调整它的参数。"));
             return;
@@ -266,8 +302,15 @@ internal sealed class InspectorWindow : Window
             return;
         }
 
+        string? section = null;
         foreach (var field in page.Basic)
         {
+            if (elements.Count == 0 && field.Spec.Group != section)
+            {
+                section = field.Spec.Group;
+                _body.Children.Add(SectionHeading(section));
+            }
+
             _body.Children.Add(AddRow(field));
         }
 
@@ -310,6 +353,14 @@ internal sealed class InspectorWindow : Window
         _rows.Add(row);
         return row.Visual;
     }
+
+    private static TextBlock SectionHeading(string text) => new()
+    {
+        Text = text,
+        FontWeight = FontWeights.SemiBold,
+        Opacity = 0.75,
+        Margin = new Thickness(0, 10, 0, 2),
+    };
 
     private static TextBlock Hint(string text) => new()
     {

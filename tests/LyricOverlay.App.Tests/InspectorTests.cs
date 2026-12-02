@@ -246,6 +246,154 @@ public sealed class InspectorTests
         });
     }
 
+    // ---- canvas / global page ----
+
+    [Fact]
+    public void Nothing_selected_shows_the_global_page_when_a_config_is_supplied()
+    {
+        WithGlobalWindow((window, session, config, changed) =>
+        {
+            window.Refresh();
+
+            Assert.Equal("画布 / 全局", window.HeaderText);
+            var page = InspectorModel.BuildGlobal(config);
+            Assert.Equal(
+                page.Basic.Concat(page.Advanced.SelectMany(g => g.Fields)).Select(f => f.Spec.Path),
+                window.Rows.Select(r => r.Spec.Path));
+            Assert.Equal(GlobalSchema.All.Count, window.Rows.Count);
+            Assert.Empty(window.PresetChips);
+            Assert.Empty(changed);
+        });
+    }
+
+    [Fact]
+    public void Global_toggle_writes_the_config_and_reports_the_change_without_touching_undo()
+    {
+        WithGlobalWindow((window, session, config, changed) =>
+        {
+            window.Refresh();
+            var row = window.Rows.Single(r => r.Spec.Path == "General.AutoStart");
+            var check = (CheckBox)row.Editor;
+            Assert.False(check.IsChecked);
+
+            check.IsChecked = true;
+            check.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+            Assert.True(config.General.AutoStart);
+            Assert.Equal(["General.AutoStart"], changed);
+            Assert.False(session.Editor.Document.CanUndo);
+        });
+    }
+
+    [Fact]
+    public void Global_number_is_normalised_and_the_row_shows_the_stored_value()
+    {
+        WithGlobalWindow((window, session, config, changed) =>
+        {
+            window.Refresh();
+            var row = window.Rows.Single(r => r.Spec.Path == "Lyrics.OffsetMs");
+            var box = (TextBox)((Panel)row.Editor).Children[0];
+
+            box.Text = "999999";
+            box.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, new StubPresentationSource(), 0, Key.Enter)
+            {
+                RoutedEvent = UIElement.KeyDownEvent,
+            });
+
+            Assert.Equal(60000, config.Lyrics.OffsetMs);
+            Assert.Equal(["Lyrics.OffsetMs"], changed);
+            Assert.Same(row, window.Rows.Single(r => r.Spec.Path == "Lyrics.OffsetMs"));
+            Assert.Equal("60000", box.Text);
+        });
+    }
+
+    [Fact]
+    public void Global_choice_offers_connection_modes_with_labels()
+    {
+        WithGlobalWindow((window, session, config, changed) =>
+        {
+            window.Refresh();
+            var combo = (ComboBox)window.Rows.Single(r => r.Spec.Path == "Connection.Mode").Editor;
+            Assert.Equal(["自动", "旧版 API", "MCP"], combo.Items.Cast<string>());
+            Assert.Equal("自动", combo.SelectedItem);
+
+            combo.SelectedIndex = combo.Items.IndexOf("MCP");
+
+            Assert.Equal(ConnectionMode.Mcp, config.Connection.Mode);
+            Assert.Equal(["Connection.Mode"], changed);
+        });
+    }
+
+    [Fact]
+    public void Global_search_filters_the_global_rows()
+    {
+        WithGlobalWindow((window, session, config, changed) =>
+        {
+            window.Refresh();
+            window.SearchBox.Text = "描边";
+
+            Assert.Equal(
+                ["General.ShowOutline", "General.OutlineColor", "General.OutlineThickness"],
+                window.Rows.Select(r => r.Spec.Path));
+
+            window.SearchBox.Text = "不存在的参数";
+            Assert.Empty(window.Rows);
+        });
+    }
+
+    [Fact]
+    public void Selecting_an_element_swaps_to_the_element_page_and_deselecting_returns_to_global()
+    {
+        WithGlobalWindow((window, session, config, changed) =>
+        {
+            var document = session.Editor.Document;
+            window.Refresh();
+            Assert.All(window.Rows, r => Assert.Equal(typeof(AppConfig), r.Spec.RootType));
+
+            var element = document.Layout!.Elements[0];
+            document.SelectOnly(element.Id);
+            Assert.Equal(element.Label, window.HeaderText);
+            Assert.All(window.Rows, r => Assert.Equal(typeof(Element), r.Spec.RootType));
+
+            document.ClearSelection();
+            Assert.Equal("画布 / 全局", window.HeaderText);
+            Assert.Equal(GlobalSchema.All.Count, window.Rows.Count);
+            Assert.All(window.Rows, r => Assert.Equal(typeof(AppConfig), r.Spec.RootType));
+        });
+    }
+
+    [Fact]
+    public void Without_a_config_nothing_selected_shows_only_the_hint()
+    {
+        WithWindow((window, session) =>
+        {
+            window.Refresh();
+
+            Assert.Equal("属性", window.HeaderText);
+            Assert.Empty(window.Rows);
+        });
+    }
+
+    private static void WithGlobalWindow(Action<InspectorWindow, EditorControllerTests.Session, AppConfig, List<string>> body)
+    {
+        DisplayMonitorTests.RunSta(() =>
+        {
+            using var session = new EditorControllerTests.Session();
+            new WindowInteropHelper(session.Window).EnsureHandle();
+            var config = DefaultConfig.Create();
+            var changed = new List<string>();
+            var window = new InspectorWindow(session.Window, session.Editor, () => Theme, config, spec => changed.Add(spec.Path));
+            try
+            {
+                body(window, session, config, changed);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private static void WithWindow(Action<InspectorWindow, EditorControllerTests.Session> body)
     {
         DisplayMonitorTests.RunSta(() =>

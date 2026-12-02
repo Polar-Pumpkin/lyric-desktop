@@ -170,8 +170,25 @@ public partial class App : Application
         _toolbar = new EditorToolbarWindow(overlay.Window, _editor, () => Dispatcher.BeginInvoke(EndEditing));
         _toolbar.Show();
         // Editing always runs against an existing layout; a config with none cannot reach this point.
-        _inspector = new InspectorWindow(overlay.Window, _editor, () => ThemeCatalog.Resolve(Config, Config.ActiveLayout!));
+        _inspector = new InspectorWindow(
+            overlay.Window,
+            _editor,
+            () => ThemeCatalog.Resolve(Config, Config.ActiveLayout!),
+            Config,
+            OnGlobalParamChanged);
         _inspector.Show();
+    }
+
+    /// <summary>A canvas/global inspector edit: re-applies the config to the overlay, syncs auto-start and persists.</summary>
+    private void OnGlobalParamChanged(ParamSpec spec)
+    {
+        if (spec.Path == "General.AutoStart")
+        {
+            _autoStart?.Apply(AutoStartValueName, Config.General.AutoStart);
+        }
+
+        _overlay?.ApplyConfig(Config);
+        SaveConfig();
     }
 
     /// <summary>Closes the editor, returns the overlay to click-through and persists the edited layout.</summary>

@@ -1,6 +1,6 @@
 # 10 - Schema 驱动检查器与图层面板
 
-Status: `ready-for-agent`
+Status: done
 
 ## Parent
 
@@ -12,9 +12,15 @@ InspectorBuilder 依据 ParamSpec 生成控件（Slider/Color/Font/Enum/Toggle/P
 
 ## Acceptance criteria
 
-- [ ] 每种元素的所有参数都可编辑
-- [ ] 基础区 4–6 个参数、高级区分组
-- [ ] 修改可撤销
+- [x] 每种元素的所有参数都可编辑
+- [x] 基础区 4–6 个参数、高级区分组
+- [x] 修改可撤销
+
+## Notes
+
+- 画布/全局页由 `GlobalSchema`（根为 `AppConfig` 的 `ParamSpec`）驱动，复用 `InspectorBuilder`：连接、歌词偏移、全局律动、通用（自启、阴影、描边）。
+- 全局页的修改直接写入 `AppConfig` 并保存，不进入编辑撤销栈（撤销栈只记录当前布局的元素）。
+- 快捷键、可见性规则、主题编辑属于 issue 11–13，不在本页。
 
 ## Blocked by
 

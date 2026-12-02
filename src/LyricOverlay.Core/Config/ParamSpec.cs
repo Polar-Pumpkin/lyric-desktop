@@ -25,7 +25,8 @@ public enum ParamEditor
 /// <summary>
 /// Declarative description of one element parameter. A single list drives clamping
 /// (<see cref="ConfigNormalizer"/>), the inspector UI and undo labels.
-/// <see cref="Path"/> is a dotted property path from the <see cref="Element"/>, e.g. <c>Props.FontSize</c>.
+/// <see cref="Path"/> is a dotted property path from <see cref="RootType"/> (the <see cref="Element"/> unless
+/// stated otherwise), e.g. <c>Props.FontSize</c>.
 /// </summary>
 public sealed class ParamSpec
 {
@@ -41,6 +42,9 @@ public sealed class ParamSpec
     public double? Step { get; init; }
     public string Unit { get; init; } = "";
 
+    /// <summary>Type the <see cref="Path"/> starts from; <see cref="AppConfig"/> for global (canvas-wide) parameters.</summary>
+    public Type RootType { get; init; } = typeof(Element);
+
     /// <summary>Concrete props type the <c>Props.*</c> path segments belong to.</summary>
     public Type PropsType { get; init; } = typeof(UnknownProps);
 
@@ -54,9 +58,10 @@ public sealed class ParamSpec
 
     public bool AppliesTo(Element element) => VisibleWhen?.Invoke(element) ?? true;
 
-    public object? GetValue(Element element)
+    /// <summary>Reads the value from <paramref name="root"/>, an instance of <see cref="RootType"/>.</summary>
+    public object? GetValue(object root)
     {
-        object? target = element;
+        object? target = root;
         foreach (var property in ResolveChain())
         {
             if (target is null)
@@ -70,10 +75,11 @@ public sealed class ParamSpec
         return target;
     }
 
-    public void SetValue(Element element, object? value)
+    /// <summary>Writes the value into <paramref name="root"/>, an instance of <see cref="RootType"/>.</summary>
+    public void SetValue(object root, object? value)
     {
         var chain = ResolveChain();
-        object? target = element;
+        object? target = root;
         for (var i = 0; i < chain.Length - 1; i++)
         {
             target = chain[i].GetValue(target);
@@ -112,7 +118,7 @@ public sealed class ParamSpec
 
         var segments = Path.Split('.');
         var chain = new PropertyInfo[segments.Length];
-        var type = typeof(Element);
+        var type = RootType;
         for (var i = 0; i < segments.Length; i++)
         {
             var property = type.GetProperty(segments[i], BindingFlags.Public | BindingFlags.Instance)
