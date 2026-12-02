@@ -69,4 +69,19 @@ public static class LayerOrder
         list.Insert(toIndex, item);
         return true;
     }
+
+    /// <summary>
+    /// Maps a layer-panel drop to the final list index <see cref="MoveTo{T}"/> expects. The panel lists
+    /// the front-most element first, so display row <c>d</c> is list index <c>count - 1 - d</c>. A gap
+    /// sits between display rows: gap <c>g</c> is before row <c>g</c>, and gap <c>count</c> is after the
+    /// last (back-most) row.
+    /// </summary>
+    public static int DropIndex(int count, int displayFrom, int gap)
+    {
+        gap = Math.Clamp(gap, 0, count);
+
+        // Removing the dragged row first shifts every gap below it up by one.
+        var displayTo = gap > displayFrom ? gap - 1 : gap;
+        return count - 1 - displayTo;
+    }
 }

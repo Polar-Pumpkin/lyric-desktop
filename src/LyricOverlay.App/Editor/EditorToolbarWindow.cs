@@ -51,6 +51,7 @@ internal sealed class EditorToolbarWindow : Window
         DeleteButton = Tool("", null, "删除 (Delete)", () => Document.DeleteSelected());
         AlignButton = Tool("", "对齐", "对齐与分布", ShowAlignMenu);
         LayerButton = Tool("", "层级", "调整层级", ShowLayerMenu);
+        LayersButton = Tool("", "图层", "图层面板：选择、显示/隐藏、重命名、拖动排序", ToggleLayerPanel);
         PresetButton = Tool("", "位置", "移到预设位置", ShowPresetMenu);
         DoneButton = Tool("", "完成", "完成编辑 (Esc)", () => _done());
 
@@ -58,7 +59,7 @@ internal sealed class EditorToolbarWindow : Window
         foreach (var child in new UIElement[]
         {
             AddButton, Separator(), UndoButton, RedoButton, Separator(), DuplicateButton, DeleteButton,
-            Separator(), AlignButton, LayerButton, PresetButton, Separator(), DoneButton,
+            Separator(), AlignButton, LayerButton, PresetButton, LayersButton, Separator(), DoneButton,
         })
         {
             row.Children.Add(child);
@@ -95,6 +96,7 @@ internal sealed class EditorToolbarWindow : Window
         {
             Document.SelectionChanged -= Refresh;
             Document.ContentChanged -= Refresh;
+            LayerPanel?.Close();
         };
         Refresh();
     }
@@ -113,6 +115,11 @@ internal sealed class EditorToolbarWindow : Window
 
     internal Button LayerButton { get; }
 
+    internal Button LayersButton { get; }
+
+    /// <summary>The layer panel while it is open, otherwise null.</summary>
+    internal LayerPanelWindow? LayerPanel { get; private set; }
+
     internal Button PresetButton { get; }
 
     internal Button DoneButton { get; }
@@ -130,6 +137,26 @@ internal sealed class EditorToolbarWindow : Window
         LayerButton.IsEnabled = state.HasSelection;
         PresetButton.IsEnabled = state.HasSelection;
         AlignButton.IsEnabled = state.CanAlign;
+    }
+
+    private void ToggleLayerPanel()
+    {
+        if (LayerPanel is { } open)
+        {
+            open.Close();
+            return;
+        }
+
+        var panel = new LayerPanelWindow(_overlay, _controller);
+        panel.Closed += (_, _) =>
+        {
+            if (LayerPanel == panel)
+            {
+                LayerPanel = null;
+            }
+        };
+        LayerPanel = panel;
+        panel.Show();
     }
 
     private void PlaceTopCenter()

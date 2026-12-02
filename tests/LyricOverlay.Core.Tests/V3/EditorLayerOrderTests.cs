@@ -85,4 +85,100 @@ public sealed class EditorLayerOrderTests
         Assert.False(LayerOrder.MoveTo(list, 1, 1));
         Assert.Equal(new[] { "a", "b" }, list);
     }
+
+    // The layer panel shows the list back to front, so list [a, b, c, d] is displayed d, c, b, a.
+
+    [Fact]
+    public void DropIndex_FrontRowAboveItself_KeepsOrder()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+
+        var changed = LayerOrder.MoveTo(list, 3, LayerOrder.DropIndex(4, displayFrom: 0, gap: 0));
+
+        Assert.False(changed);
+        Assert.Equal(new[] { "a", "b", "c", "d" }, list);
+    }
+
+    [Fact]
+    public void DropIndex_BackRowAboveEverything_MovesToFront()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+
+        // Display row 3 is "a"; gap 0 is above the front-most row.
+        LayerOrder.MoveTo(list, 0, LayerOrder.DropIndex(4, displayFrom: 3, gap: 0));
+
+        Assert.Equal(new[] { "b", "c", "d", "a" }, list);
+    }
+
+    [Fact]
+    public void DropIndex_FrontRowBelowEverything_MovesToBack()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+
+        // Display row 0 is "d"; gap 4 is below the back-most row.
+        LayerOrder.MoveTo(list, 3, LayerOrder.DropIndex(4, displayFrom: 0, gap: 4));
+
+        Assert.Equal(new[] { "d", "a", "b", "c" }, list);
+    }
+
+    [Fact]
+    public void DropIndex_BetweenTwoRows_LandsBetweenThem()
+    {
+        var list = new List<string> { "a", "b", "c", "d" };
+
+        // "d" (display row 0) dropped in gap 2, between displayed "c" and "b".
+        LayerOrder.MoveTo(list, 3, LayerOrder.DropIndex(4, displayFrom: 0, gap: 2));
+
+        Assert.Equal(new[] { "a", "b", "d", "c" }, list);
+    }
+
+    [Fact]
+    public void DropIndex_GapNextToTheDraggedRow_IsNoOp()
+    {
+        for (var from = 0; from < 4; from++)
+        {
+            foreach (var gap in new[] { from, from + 1 })
+            {
+                var list = new List<string> { "a", "b", "c", "d" };
+
+                var changed = LayerOrder.MoveTo(list, 3 - from, LayerOrder.DropIndex(4, from, gap));
+
+                Assert.False(changed);
+                Assert.Equal(new[] { "a", "b", "c", "d" }, list);
+            }
+        }
+    }
+
+    [Fact]
+    public void DropIndex_ClampsGapToTheListEnds()
+    {
+        Assert.Equal(LayerOrder.DropIndex(3, 1, 0), LayerOrder.DropIndex(3, 1, -5));
+        Assert.Equal(LayerOrder.DropIndex(3, 1, 3), LayerOrder.DropIndex(3, 1, 99));
+    }
+
+    [Fact]
+    public void DropIndex_EveryDrop_InsertsTheRowBeforeTheGapRowInDisplayOrder()
+    {
+        for (var count = 1; count <= 5; count++)
+        {
+            for (var from = 0; from < count; from++)
+            {
+                for (var gap = 0; gap <= count; gap++)
+                {
+                    var list = Enumerable.Range(0, count).Select(i => $"e{i}").ToList();
+                    var display = Enumerable.Reverse(list).ToList();
+                    var moved = display[from];
+
+                    // Expected: take the row out, then insert it where the gap was (counting the row's own removal).
+                    var expected = display.ToList();
+                    expected.RemoveAt(from);
+                    expected.Insert(gap > from ? gap - 1 : gap, moved);
+
+                    LayerOrder.MoveTo(list, list.IndexOf(moved), LayerOrder.DropIndex(count, from, gap));
+
+                    Assert.Equal(expected, Enumerable.Reverse(list).ToList());
+                }
+            }
+        }
+    }
 }
