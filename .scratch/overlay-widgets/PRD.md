@@ -1,6 +1,6 @@
 # PRD: 覆盖层小组件（媒体控制、系统状态、时钟、音量交互）
 
-Status: `ready-for-agent`
+Status: `resolved`
 
 ## Problem Statement
 
