@@ -43,4 +43,7 @@ public sealed class VolumeMonitor
 
         return Current;
     }
+
+    /// <summary>Forces the next <see cref="Update"/> to re-read the device, e.g. right after the overlay changed the volume itself.</summary>
+    public void Invalidate() => _lastReadMs = null;
 }

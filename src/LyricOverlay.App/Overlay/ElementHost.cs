@@ -28,6 +28,12 @@ public sealed class ElementHost
     private const double PulseOpacityGain = 0.25;
 
     private readonly Border _root = new() { Background = Brushes.Transparent };
+
+    /// <summary>
+    /// Alpha-1 fill: a per-pixel-alpha (layered) window passes input through fully transparent pixels,
+    /// so an 交互元素 needs a barely-there background for wheel/click to land between its glyphs and bar.
+    /// </summary>
+    private static readonly SolidColorBrush HitBrush = CreateHitBrush();
     private readonly ScaleTransform _layoutScale = new(1, 1);
     private readonly ScaleTransform _pop = new(1, 1);
     private readonly DropShadowEffect _shadow = new()
@@ -58,6 +64,26 @@ public sealed class ElementHost
     }
 
     public Element Element => _element;
+
+    /// <summary>Whether the whole frame catches the mouse (交互元素, ADR 0006) instead of only its drawn pixels.</summary>
+    public bool HitSurface
+    {
+        get => ReferenceEquals(_root.Background, HitBrush);
+        set
+        {
+            if (value != HitSurface)
+            {
+                _root.Background = value ? HitBrush : Brushes.Transparent;
+            }
+        }
+    }
+
+    private static SolidColorBrush CreateHitBrush()
+    {
+        var brush = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+        brush.Freeze();
+        return brush;
+    }
 
     public IElementRenderer Renderer { get; }
 

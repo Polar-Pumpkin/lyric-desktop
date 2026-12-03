@@ -37,6 +37,13 @@ public sealed record RatioRows(string? Top, string? Bottom, string? Left, string
         return new RatioRows(Row(PartPlacement.Top), Row(PartPlacement.Bottom), Row(PartPlacement.Left), Row(PartPlacement.Right), Row(PartPlacement.Center), plain);
     }
 
+    /// <summary>
+    /// <paramref name="text"/> with every ASCII digit replaced by '0', so a layout sample sized from it
+    /// fits any value of the same shape (e.g. "4:05" -&gt; "0:00") even in fonts without tabular digits.
+    /// </summary>
+    public static string? DigitTemplate(string? text)
+        => text is null ? null : new string(text.Select(c => c is >= '0' and <= '9' ? '0' : c).ToArray());
+
     /// <summary>Separator between parts sharing a row: time parts read "1:02 / 3:45", volume parts sit side by side.</summary>
     public static string SeparatorFor(ElementType type) => type == ElementType.Progress ? " / " : " ";
 }

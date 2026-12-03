@@ -25,6 +25,7 @@ public sealed class OverlayWindow : Window
     private readonly List<ElementHost> _hosts = new();
     private IntPtr _hwnd;
     private bool _clickThrough = true;
+    private bool _interactive;
     private double _scale = 1;
     private RenderStyle? _style;
 
@@ -69,6 +70,23 @@ public sealed class OverlayWindow : Window
             if (_clickThrough != value)
             {
                 _clickThrough = value;
+                ApplyExStyle();
+            }
+        }
+    }
+
+    /// <summary>
+    /// While click-through, temporarily accept mouse input (an interactive element is under the cursor).
+    /// Only WS_EX_TRANSPARENT is dropped; WS_EX_NOACTIVATE stays so a click never steals focus (ADR 0006).
+    /// </summary>
+    public bool Interactive
+    {
+        get => _interactive;
+        set
+        {
+            if (_interactive != value)
+            {
+                _interactive = value;
                 ApplyExStyle();
             }
         }
@@ -194,9 +212,18 @@ public sealed class OverlayWindow : Window
 
         var current = GetWindowLongPtr(_hwnd, GwlExStyle).ToInt64();
         var target = current | WsExToolWindow;
-        target = _clickThrough
-            ? target | WsExTransparent | WsExNoActivate
-            : target & ~(WsExTransparent | WsExNoActivate);
+        if (!_clickThrough)
+        {
+            target &= ~(WsExTransparent | WsExNoActivate);
+        }
+        else if (_interactive)
+        {
+            target = (target & ~WsExTransparent) | WsExNoActivate;
+        }
+        else
+        {
+            target |= WsExTransparent | WsExNoActivate;
+        }
         if (target != current)
         {
             SetWindowLongPtr(_hwnd, GwlExStyle, new IntPtr(target));

@@ -55,6 +55,12 @@ public sealed class FrameContext
 
     public float Pulse { get; init; }
 
+    /// <summary>Local wall-clock time of the frame (clock element).</summary>
+    public DateTime LocalTime { get; init; }
+
+    /// <summary>Latest 系统指标 snapshot; null when no 系统状态 element demands sampling.</summary>
+    public Core.SystemStatus.SystemMetrics? Metrics { get; init; }
+
     public LyricLine? Line(int offset = 0)
     {
         var lines = Lyrics?.Lines;
@@ -104,13 +110,16 @@ public sealed class RendererRegistry
 
     public IElementRenderer? Create(ElementType type) => _factories.TryGetValue(type, out var f) ? f() : null;
 
-    /// <summary>The 7 built-in renderers.</summary>
-    public static RendererRegistry CreateDefault(Core.Playback.CoverImageCache covers) => new RendererRegistry()
+    /// <summary>The built-in renderers. <paramref name="media"/> drives the 媒体控制元素 (null: buttons stay dimmed).</summary>
+    public static RendererRegistry CreateDefault(Core.Playback.CoverImageCache covers, Core.Media.IMediaSession? media = null) => new RendererRegistry()
         .Register(ElementType.Cover, () => new Renderers.CoverRenderer(covers))
         .Register(ElementType.TitleArtist, () => new Renderers.TitleArtistRenderer())
         .Register(ElementType.Progress, () => new Renderers.ProgressRenderer())
         .Register(ElementType.Volume, () => new Renderers.VolumeRenderer())
         .Register(ElementType.Lyrics, () => new Renderers.LyricsRenderer())
         .Register(ElementType.Karaoke, () => new Renderers.KaraokeRenderer())
-        .Register(ElementType.Spectrum, () => new Renderers.SpectrumRenderer());
+        .Register(ElementType.Spectrum, () => new Renderers.SpectrumRenderer())
+        .Register(ElementType.Clock, () => new Renderers.ClockRenderer())
+        .Register(ElementType.MediaControls, () => new Renderers.MediaControlsRenderer(media))
+        .Register(ElementType.SystemStatus, () => new Renderers.SystemStatusRenderer());
 }

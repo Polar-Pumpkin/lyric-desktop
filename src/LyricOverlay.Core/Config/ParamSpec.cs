@@ -20,6 +20,12 @@ public enum ParamEditor
     Choice,
     Text,
     Parts,
+
+    /// <summary>Ordered list of enum values (e.g. <c>List&lt;MediaButtonKind&gt;</c>).</summary>
+    EnumList,
+
+    /// <summary>HWiNFO 指标 list (<c>List&lt;HwinfoMetric&gt;</c>), each entry picked from the current readings.</summary>
+    HwinfoList,
 }
 
 /// <summary>

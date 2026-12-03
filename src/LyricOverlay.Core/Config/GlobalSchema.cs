@@ -18,11 +18,14 @@ public static class GlobalSchema
             min: DynamicsConfig.MinIntensity, max: DynamicsConfig.MaxIntensity, step: 0.05),
         G("Dynamics.BreathWeight", "呼吸占比", "律动", ParamTier.Advanced, ParamEditor.Slider, min: 0, max: 1, step: 0.05),
         G("Dynamics.PulseWeight", "脉冲占比", "律动", ParamTier.Advanced, ParamEditor.Slider, min: 0, max: 1, step: 0.05),
+        G("Interaction.Mode", "点击模式", "交互", editor: ParamEditor.Choice),
+        G("Interaction.Modifier", "修饰键", "交互", editor: ParamEditor.Choice),
         G("General.AutoStart", "开机自启", "通用", editor: ParamEditor.Toggle),
         G("General.ShowShadow", "文字阴影", "通用", editor: ParamEditor.Toggle),
         G("General.ShowOutline", "文字描边", "通用", editor: ParamEditor.Toggle),
         G("General.OutlineColor", "描边颜色", "通用", ParamTier.Advanced, ParamEditor.Color),
         G("General.OutlineThickness", "描边粗细", "通用", ParamTier.Advanced, min: 0, max: 20, step: 1, unit: "px"),
+        G("SystemStatus.HwinfoEnabled", "HWiNFO 数据源", "系统状态", editor: ParamEditor.Toggle),
     ];
 
     private static ParamSpec G(

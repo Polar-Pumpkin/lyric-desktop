@@ -11,6 +11,43 @@ public enum ElementType
     Karaoke,
     Volume,
     Spectrum,
+
+    // Appended only: values are serialized by name, but keep declaration order stable.
+    Clock,
+    MediaControls,
+    SystemStatus,
+}
+
+/// <summary>媒体按钮: one button of the 媒体控制元素. Appended only.</summary>
+public enum MediaButtonKind
+{
+    Previous = 0,
+    PlayPause,
+    Next,
+    Mute,
+}
+
+/// <summary>How the media buttons are laid out.</summary>
+public enum MediaOrientation
+{
+    Horizontal = 0,
+    Vertical,
+}
+
+/// <summary>Horizontal placement of content inside the element frame.</summary>
+public enum HorizontalAlign
+{
+    Center = 0,
+    Left,
+    Right,
+}
+
+/// <summary>Vertical placement of content inside the element frame.</summary>
+public enum VerticalAlign
+{
+    Center = 0,
+    Top,
+    Bottom,
 }
 
 /// <summary>Nine-grid anchor: which point of the work area (and of the element) the offset is measured from.</summary>

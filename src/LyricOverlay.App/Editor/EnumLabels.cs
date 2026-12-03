@@ -117,6 +117,65 @@ internal static class EnumLabels
             ConnectionMode.Mcp => "MCP",
             _ => c.ToString(),
         },
+        ClockFormat f => f switch
+        {
+            ClockFormat.H24 => "24 小时",
+            ClockFormat.H24Seconds => "24 小时（含秒）",
+            ClockFormat.H12 => "12 小时",
+            ClockFormat.Custom => "自定义",
+            _ => f.ToString(),
+        },
+        ClickMode m => m switch
+        {
+            ClickMode.Hover => "悬停即可点",
+            ClickMode.Modifier => "按住修饰键可点",
+            _ => m.ToString(),
+        },
+        MetricKind m => m switch
+        {
+            MetricKind.Cpu => "CPU 占用",
+            MetricKind.Memory => "内存",
+            MetricKind.GpuLoad => "GPU 占用",
+            MetricKind.GpuMemory => "显存",
+            MetricKind.NetDown => "下行速率",
+            MetricKind.NetUp => "上行速率",
+            _ => m.ToString(),
+        },
+        MediaButtonKind b => b switch
+        {
+            MediaButtonKind.Previous => "上一曲",
+            MediaButtonKind.PlayPause => "播放/暂停",
+            MediaButtonKind.Next => "下一曲",
+            MediaButtonKind.Mute => "静音",
+            _ => b.ToString(),
+        },
+        HorizontalAlign h => h switch
+        {
+            HorizontalAlign.Left => "左对齐",
+            HorizontalAlign.Center => "居中",
+            HorizontalAlign.Right => "右对齐",
+            _ => h.ToString(),
+        },
+        VerticalAlign v => v switch
+        {
+            VerticalAlign.Top => "顶部对齐",
+            VerticalAlign.Center => "垂直居中",
+            VerticalAlign.Bottom => "底部对齐",
+            _ => v.ToString(),
+        },
+        MediaOrientation o => o switch
+        {
+            MediaOrientation.Horizontal => "横向",
+            MediaOrientation.Vertical => "纵向",
+            _ => o.ToString(),
+        },
+        ClickModifier k => k switch
+        {
+            ClickModifier.Ctrl => "Ctrl",
+            ClickModifier.Alt => "Alt",
+            ClickModifier.Shift => "Shift",
+            _ => k.ToString(),
+        },
         _ => value.ToString() ?? "",
     };
 }

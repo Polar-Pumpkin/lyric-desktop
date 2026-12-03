@@ -38,12 +38,12 @@ public static class VolumeStatus
     /// <summary>Icon state threshold: levels in (0.33, 0.67] render the mid-wave glyph.</summary>
     public const double MidThreshold = 0.67;
 
-    /// <summary>Segoe MDL2 Assets glyphs; the icon font is a rendering concern of the app layer.</summary>
-    public const string MutedGlyph = "\uEA5F";
-    public const string ZeroGlyph = "\uE74F";
-    public const string LowGlyph = "\uE767";
-    public const string MidGlyph = "\uE768";
-    public const string HighGlyph = "\uE769";
+    /// <summary>Segoe MDL2 Assets glyphs (Mute, Volume0..Volume3); the icon font is a rendering concern of the app layer.</summary>
+    public const string MutedGlyph = "\uE74F";
+    public const string ZeroGlyph = "\uE992";
+    public const string LowGlyph = "\uE993";
+    public const string MidGlyph = "\uE994";
+    public const string HighGlyph = "\uE995";
 
     /// <summary>The clamped level in [0, 1], the single source for text and ratio.</summary>
     public static double ClampedLevel(VolumeState state) => Math.Clamp(state.Level, 0, 1);

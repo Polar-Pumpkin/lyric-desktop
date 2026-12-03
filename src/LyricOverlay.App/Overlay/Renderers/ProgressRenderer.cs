@@ -28,6 +28,15 @@ public sealed class ProgressRenderer : RatioRenderer
         _ => null,
     };
 
+    // Elapsed and remaining never outgrow the total; the percent peaks at "100%".
+    protected override string? WidestPartText(PartKind kind, FrameContext frame) => kind switch
+    {
+        PartKind.Elapsed or PartKind.Total => ProgressTime.FormatTotalTime(frame.DurationSeconds),
+        PartKind.Remaining => ProgressTime.FormatRemaining(0, frame.DurationSeconds),
+        PartKind.Percent => "100%",
+        _ => null,
+    };
+
     public override void ApplyDynamics(FrameContext frame, double intensity)
     {
         if (intensity <= 0)

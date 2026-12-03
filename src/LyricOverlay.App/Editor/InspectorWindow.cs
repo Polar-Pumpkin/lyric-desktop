@@ -57,7 +57,8 @@ internal sealed class InspectorWindow : Window
         AppConfig? config = null,
         Action<ParamSpec>? globalChanged = null,
         Action? editThemes = null,
-        HotkeyBridge? hotkeys = null)
+        HotkeyBridge? hotkeys = null,
+        HwinfoBridge? hwinfo = null)
     {
         _overlay = overlay;
         _controller = controller;
@@ -66,7 +67,7 @@ internal sealed class InspectorWindow : Window
         _editThemes = editThemes;
         _hotkeys = hotkeys;
         _light = SystemTheme.AppsUseLightTheme();
-        _builder = new InspectorBuilder(theme, Commit);
+        _builder = new InspectorBuilder(theme, Commit, hwinfo);
 
         Title = "LyricOverlay 属性";
         Owner = overlay;

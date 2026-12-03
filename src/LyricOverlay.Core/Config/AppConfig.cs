@@ -14,10 +14,15 @@ public sealed class AppConfig
 
     public HotkeyConfig Hotkeys { get; set; } = new();
     public VisibilityRules Visibility { get; set; } = new();
+
+    /// <summary>点击模式 for interactive elements (ADR 0006).</summary>
+    public InteractionRules Interaction { get; set; } = new();
+
     public ConnectionConfig Connection { get; set; } = new();
     public LyricsConfig Lyrics { get; set; } = new();
     public DynamicsConfig Dynamics { get; set; } = new();
     public GeneralConfig General { get; set; } = new();
+    public SystemStatusConfig SystemStatus { get; set; } = new();
 
     public LayoutScheme? ActiveLayout
         => Layouts.FirstOrDefault(l => l.Id == ActiveLayoutId) ?? Layouts.FirstOrDefault();
@@ -122,4 +127,11 @@ public sealed class GeneralConfig
     public bool ShowOutline { get; set; } = true;
     public string OutlineColor { get; set; } = "#FF000000";
     public double OutlineThickness { get; set; } = 2;
+}
+
+/// <summary>系统状态 global settings (ADR 0007).</summary>
+public sealed class SystemStatusConfig
+{
+    /// <summary>HWiNFO 数据源; off means the shared memory is never opened.</summary>
+    public bool HwinfoEnabled { get; set; }
 }

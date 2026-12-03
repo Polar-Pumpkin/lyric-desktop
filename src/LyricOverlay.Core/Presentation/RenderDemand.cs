@@ -2,26 +2,46 @@ using LyricOverlay.Core.Config;
 
 namespace LyricOverlay.Core.Presentation;
 
-/// <summary>Which audio inputs the visible layout needs. WASAPI capture runs only when one is true.</summary>
-public readonly record struct RenderDemand(bool Spectrum, bool Features)
+/// <summary>
+/// Which inputs the visible layout needs. WASAPI capture runs only when <see cref="Spectrum"/> or
+/// <see cref="Features"/> is true; the 系统指标 monitor samples only when <see cref="Metrics"/> is true,
+/// every <see cref="MetricsIntervalMs"/> (0 when not demanded).
+/// </summary>
+public readonly record struct RenderDemand(bool Spectrum, bool Features, bool Metrics = false, double MetricsIntervalMs = 0)
 {
     /// <summary>
     /// Live (not editing, overlay shown) layouts need the spectrum when a visible spectrum element
     /// exists, and audio features when dynamics are on and a visible element follows them.
-    /// Edit mode draws sample content, so it needs neither.
+    /// Edit mode draws sample content, so it needs neither. 系统状态 content does not come from the
+    /// player, so a visible 系统状态 element with at least one entry demands metrics in edit mode too,
+    /// at the shortest refresh interval among them.
     /// </summary>
     public static RenderDemand For(LayoutScheme? layout, DynamicsConfig dynamics, bool editing, bool overlayVisible)
     {
-        if (layout is null || editing || !overlayVisible)
+        if (layout is null || !overlayVisible)
         {
             return default;
         }
 
         var spectrum = false;
         var features = false;
+        var metrics = false;
+        var interval = double.MaxValue;
         foreach (var element in layout.Elements)
         {
             if (!element.Visible)
+            {
+                continue;
+            }
+
+            if (element.Props is SystemStatusProps status && (status.Metrics is { Count: > 0 } || status.HwinfoMetrics is { Count: > 0 }))
+            {
+                metrics = true;
+                var refresh = double.IsFinite(status.RefreshMs) ? status.RefreshMs : 1000;
+                interval = Math.Min(interval, Math.Clamp(refresh, SystemStatusProps.MinRefreshMs, SystemStatusProps.MaxRefreshMs));
+            }
+
+            if (editing)
             {
                 continue;
             }
@@ -30,7 +50,7 @@ public readonly record struct RenderDemand(bool Spectrum, bool Features)
             features |= dynamics.Enabled && Dynamics.Engaged(element.Dynamics, dynamics);
         }
 
-        return new RenderDemand(spectrum, features);
+        return new RenderDemand(spectrum, features, metrics, metrics ? interval : 0);
     }
 }
 

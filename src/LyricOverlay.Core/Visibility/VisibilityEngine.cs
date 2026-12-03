@@ -10,13 +10,15 @@ namespace LyricOverlay.Core.Visibility;
 /// <param name="PausedForSeconds">How long playback has been paused (0 while playing).</param>
 /// <param name="CursorPos">Cursor in canvas DIPs, or null when the hover rule doesn't need it.</param>
 /// <param name="ElementBounds">Canvas rectangle per element; empty rectangles never count as hovered.</param>
+/// <param name="ClickableIndex">Element that is clickable under the cursor right now (交互元素); it is never hover-dimmed. -1 for none.</param>
 public sealed record VisibilitySnapshot(
     string? ForegroundProcess,
     bool ForegroundIsFullscreen,
     bool IsPlaying,
     double PausedForSeconds,
     (double X, double Y)? CursorPos,
-    IReadOnlyList<LayoutRect> ElementBounds);
+    IReadOnlyList<LayoutRect> ElementBounds,
+    int ClickableIndex = -1);
 
 /// <summary>Target state the render layer fades towards.</summary>
 /// <param name="LayoutId">Layout a rule wants shown instead of the active one, or null.</param>
@@ -99,7 +101,7 @@ public static class VisibilityEngine
             var hover = Math.Clamp(rules.HoverOpacity, 0, 1);
             for (var i = 0; i < count; i++)
             {
-                if (IsHovered(snapshot.ElementBounds[i], cursor))
+                if (i != snapshot.ClickableIndex && IsHovered(snapshot.ElementBounds[i], cursor))
                 {
                     perElement[i] = hover;
                 }

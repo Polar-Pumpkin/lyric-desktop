@@ -93,10 +93,51 @@ public sealed class ProgressProps : RatioProps
 
 public sealed class VolumeProps : RatioProps
 {
+    public const double DefaultWheelStep = 0.02;
+    public const double MaxWheelStep = 0.2;
+
+    /// <summary>Level change per wheel notch while the cursor is over the element; 0 disables wheel adjust.</summary>
+    public double WheelStep { get; set; } = DefaultWheelStep;
+
+    /// <summary>Clicking the volume icon toggles the endpoint mute.</summary>
+    public bool ClickIconToMute { get; set; } = true;
+
     public VolumeProps()
     {
         Parts = new() { new(PartKind.VolumeIcon, PartPlacement.Left), new(PartKind.VolumePercent, PartPlacement.Right) };
     }
+}
+
+/// <summary>时钟元素: local time with an optional date line.</summary>
+public sealed class ClockProps : TextProps
+{
+    public ClockFormat Format { get; set; } = ClockFormat.H24;
+    public string CustomFormat { get; set; } = "HH:mm";
+    public bool ShowDate { get; set; }
+    public string DateFormat { get; set; } = "yyyy-MM-dd ddd";
+    public string DateColor { get; set; } = "@textSecondary";
+    public double DateScale { get; set; } = 0.5;
+
+    public ClockProps()
+    {
+        FontSize = 40;
+    }
+}
+
+/// <summary>媒体控制元素: an ordered row/column of 媒体按钮 acting on the 系统媒体会话 (ADR 0005).</summary>
+public sealed class MediaControlsProps : ElementProps
+{
+    [System.Text.Json.Serialization.JsonConverter(typeof(MediaButtonListConverter))]
+    public List<MediaButtonKind> Buttons { get; set; } = new() { MediaButtonKind.Previous, MediaButtonKind.PlayPause, MediaButtonKind.Next };
+    public MediaOrientation Orientation { get; set; } = MediaOrientation.Horizontal;
+    /// <summary>Where the button group sits horizontally inside the frame.</summary>
+    public HorizontalAlign HorizontalAlign { get; set; } = HorizontalAlign.Center;
+    /// <summary>Where the button group sits vertically inside the frame (needs a frame height above the content).</summary>
+    public VerticalAlign VerticalAlign { get; set; } = VerticalAlign.Center;
+    public double ButtonSize { get; set; } = 36;
+    public double Spacing { get; set; } = 12;
+    public string Color { get; set; } = "@text";
+    public string HoverColor { get; set; } = "@accent";
 }
 
 public sealed class SpectrumProps : ElementProps

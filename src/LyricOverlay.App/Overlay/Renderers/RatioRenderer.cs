@@ -17,11 +17,12 @@ public abstract class RatioRenderer : IElementRenderer
     private const double TrackAlpha = 0.18;
     private const byte FillStartAlpha = 115; // 0.45
     private const double DefaultLength = 240;
+    private const double IconHitSlop = 4;
     private static readonly FontFamily IconFont = new("Segoe MDL2 Assets");
 
     private readonly Grid _root = new();
     private readonly Grid _barContent = new();
-    private readonly Border _track = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Border _track = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
     private readonly Border _fill = new() { HorizontalAlignment = HorizontalAlignment.Left };
     private readonly Grid _ringContent = new();
     private readonly Path _ringTrack = RingPath();
@@ -30,6 +31,8 @@ public abstract class RatioRenderer : IElementRenderer
     private readonly StrokedTextBlock _bottom = NewText(HorizontalAlignment.Center);
     private readonly StrokedTextBlock _left = NewText(HorizontalAlignment.Left, VerticalAlignment.Center);
     private readonly StrokedTextBlock _right = NewText(HorizontalAlignment.Right, VerticalAlignment.Center);
+    private readonly StrokedTextBlock _leftGhost = NewGhost(HorizontalAlignment.Left);
+    private readonly StrokedTextBlock _rightGhost = NewGhost(HorizontalAlignment.Right);
     private readonly StrokedTextBlock _center = NewText(HorizontalAlignment.Center, VerticalAlignment.Center);
     private readonly Grid _textOnly = new();
     private readonly StrokedTextBlock _plain = NewText(HorizontalAlignment.Center);
@@ -41,14 +44,19 @@ public abstract class RatioRenderer : IElementRenderer
     private double _thickness = 4;
     private double _shownRatio = double.NaN;
     private double _shownFillWidth = double.NaN;
+    private double _lastRatio;
     private RatioRows _rows = RatioRows.Empty;
+    private RatioRows _widestRows = RatioRows.Empty;
     private LinearGradientBrush? _fillBrush;
     private GradientStop? _sheenStop;
     private Color _barColor = Colors.White;
+    private readonly ScaleTransform _iconScale = new(1, 1);
+    private StrokedTextBlock? _iconBlock;
 
     protected RatioRenderer()
     {
         _track.Child = _fill;
+        _track.SizeChanged += (_, _) => UpdateBarFill(force: true);
         _barContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _barContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _barContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -56,9 +64,15 @@ public abstract class RatioRenderer : IElementRenderer
         band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         band.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         band.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        // Hidden ghosts hold the widest text each side column can show, so the auto columns
+        // (and with them the track) keep their width while the visible text changes.
+        Grid.SetColumn(_leftGhost, 0);
         Grid.SetColumn(_left, 0);
         Grid.SetColumn(_track, 1);
         Grid.SetColumn(_right, 2);
+        Grid.SetColumn(_rightGhost, 2);
+        band.Children.Add(_leftGhost);
+        band.Children.Add(_rightGhost);
         band.Children.Add(_left);
         band.Children.Add(_track);
         band.Children.Add(_right);
@@ -92,7 +106,7 @@ public abstract class RatioRenderer : IElementRenderer
         _barColor = style.Color(_props.BarColor);
 
         var textBrush = style.Brush(_props.Color);
-        foreach (var block in new[] { _top, _bottom, _left, _right, _center, _plain })
+        foreach (var block in new[] { _top, _bottom, _left, _right, _center, _plain, _leftGhost, _rightGhost })
         {
             style.ApplyText(block, _props, _props.FontSize, textBrush);
         }
@@ -102,6 +116,8 @@ public abstract class RatioRenderer : IElementRenderer
         _bottom.Margin = new Thickness(0, s, 0, 0);
         _left.Margin = new Thickness(0, 0, s, 0);
         _right.Margin = new Thickness(s, 0, 0, 0);
+        _leftGhost.Margin = _left.Margin;
+        _rightGhost.Margin = _right.Margin;
         _plain.TextAlignment = RenderKit.Alignment(_props.Align);
         _plain.HorizontalAlignment = RenderKit.Horizontal(_props.Align);
 
@@ -109,13 +125,13 @@ public abstract class RatioRenderer : IElementRenderer
         _ringContent.Visibility = _props.Style == RatioStyle.Ring ? Visibility.Visible : Visibility.Collapsed;
         _textOnly.Visibility = _props.Style == RatioStyle.None ? Visibility.Visible : Visibility.Collapsed;
 
-        // Bar geometry.
-        _track.Width = _length;
+        // Bar geometry. The band is the element's width; the track takes the star column left
+        // over by the side texts, and the fill is measured against the track's actual width.
         _track.Height = _thickness;
         _track.CornerRadius = new CornerRadius(_thickness / 2);
         _fill.CornerRadius = _track.CornerRadius;
         _track.Background = RenderKit.Brush(Color.FromArgb((byte)Math.Round(255 * TrackAlpha), _barColor.R, _barColor.G, _barColor.B));
-        _barContent.Width = double.NaN;
+        _barContent.Width = _length;
 
         // Ring geometry.
         _ringContent.Width = _length;
@@ -137,6 +153,9 @@ public abstract class RatioRenderer : IElementRenderer
         _shownRatio = double.NaN;
         _shownFillWidth = double.NaN;
         _rows = RatioRows.Empty;
+        _widestRows = RatioRows.Empty;
+        SetGhost(_leftGhost, null);
+        SetGhost(_rightGhost, null);
     }
 
     public virtual bool HasContent(FrameContext frame) => true;
@@ -161,15 +180,24 @@ public abstract class RatioRenderer : IElementRenderer
             }
         }
 
-        var ratio = Math.Clamp(Ratio(frame), 0, 1);
         if (_props.Style == RatioStyle.Bar)
         {
-            var width = Math.Round(ratio * _length, 2);
-            if (double.IsNaN(_shownFillWidth) || Math.Abs(width - _shownFillWidth) >= 0.25)
+            // Side columns size to the widest text their parts can show, so the track keeps
+            // its length as "9%" becomes "100%" or the clock gains a digit.
+            var widest = RatioRows.Plan(_props, kind => RatioRows.DigitTemplate(WidestPartText(kind, frame)), RatioRows.SeparatorFor(_type));
+            if (widest != _widestRows)
             {
-                _shownFillWidth = width;
-                _fill.Width = width;
+                _widestRows = widest;
+                SetGhost(_leftGhost, widest.Left);
+                SetGhost(_rightGhost, widest.Right);
             }
+        }
+
+        var ratio = Math.Clamp(Ratio(frame), 0, 1);
+        _lastRatio = ratio;
+        if (_props.Style == RatioStyle.Bar)
+        {
+            UpdateBarFill(force: false);
         }
         else if (_props.Style == RatioStyle.Ring)
         {
@@ -209,13 +237,50 @@ public abstract class RatioRenderer : IElementRenderer
         _sheenStop.Color = Color.FromArgb(a, _sheenStop.Color.R, _sheenStop.Color.G, _sheenStop.Color.B);
     }
 
+    /// <summary>Sizes the bar fill to the last ratio of the track's laid-out width (the element width until the first layout pass).</summary>
+    private void UpdateBarFill(bool force)
+    {
+        if (_props?.Style != RatioStyle.Bar)
+        {
+            return;
+        }
+
+        var trackWidth = _track.ActualWidth > 0 ? _track.ActualWidth : _length;
+        var width = Math.Round(_lastRatio * trackWidth, 2);
+        if (force || double.IsNaN(_shownFillWidth) || Math.Abs(width - _shownFillWidth) >= 0.25)
+        {
+            _shownFillWidth = width;
+            _fill.Width = width;
+        }
+    }
+
     protected abstract RatioProps DefaultProps();
 
     protected abstract double Ratio(FrameContext frame);
 
     protected abstract string? PartText(PartKind kind, FrameContext frame);
 
+    /// <summary>
+    /// The widest text <paramref name="kind"/> can show for the current content (digits are
+    /// normalized afterwards); sizes the bar's side columns. Defaults to the current text.
+    /// </summary>
+    protected virtual string? WidestPartText(PartKind kind, FrameContext frame) => PartText(kind, frame);
+
     private void SetRow(StrokedTextBlock block, string? text)
+    {
+        if (text is null)
+        {
+            block.Visibility = Visibility.Collapsed;
+            TrackIcon(block, false);
+            return;
+        }
+
+        block.Visibility = Visibility.Visible;
+        TrackIcon(block, WriteText(block, text));
+    }
+
+    /// <summary>Fills a layout-only ghost: hidden but still measured, or collapsed when null. Never carries the icon scale.</summary>
+    private void SetGhost(StrokedTextBlock block, string? text)
     {
         if (text is null)
         {
@@ -223,13 +288,19 @@ public abstract class RatioRenderer : IElementRenderer
             return;
         }
 
-        block.Visibility = Visibility.Visible;
+        block.Visibility = Visibility.Hidden;
+        WriteText(block, text);
+    }
+
+    /// <summary>Writes <paramref name="text"/> into <paramref name="block"/>; returns whether it leads with an icon glyph.</summary>
+    private bool WriteText(StrokedTextBlock block, string text)
+    {
         var glyphEnd = IconPrefixLength(text);
         if (glyphEnd == 0)
         {
             block.Text = text;
             block.ApplyOutline(_style.OutlineEnabled, _style.OutlineBrush, _style.General.OutlineThickness);
-            return;
+            return false;
         }
 
         // Volume icon glyphs live in the private-use area of Segoe MDL2 Assets.
@@ -240,6 +311,62 @@ public abstract class RatioRenderer : IElementRenderer
         {
             block.Inlines.Add(new Run(text[glyphEnd..]));
         }
+
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="point"/> (in <see cref="View"/> coordinates) is on the icon text block, with a small slop.</summary>
+    protected bool IconContains(Point point)
+    {
+        if (_iconBlock is not { IsVisible: true } icon)
+        {
+            return false;
+        }
+
+        var rect = new Rect(icon.TranslatePoint(new Point(0, 0), _root), new Size(icon.ActualWidth, icon.ActualHeight));
+        rect.Inflate(IconHitSlop, IconHitSlop);
+        return rect.Contains(point);
+    }
+
+    /// <summary>Scales the icon block around its center (hover/press feedback).</summary>
+    protected void SetIconScale(double scale)
+    {
+        if (Math.Abs(_iconScale.ScaleX - scale) > 0.001)
+        {
+            _iconScale.ScaleX = _iconScale.ScaleY = scale;
+        }
+    }
+
+    /// <summary>Remembers which text block leads with the icon glyph; only that block carries the icon scale.</summary>
+    private void TrackIcon(StrokedTextBlock block, bool isIcon)
+    {
+        if (isIcon)
+        {
+            if (!ReferenceEquals(_iconBlock, block))
+            {
+                if (_iconBlock is not null)
+                {
+                    _iconBlock.RenderTransform = Transform.Identity;
+                }
+
+                _iconBlock = block;
+                block.RenderTransformOrigin = new Point(0.5, 0.5);
+                block.RenderTransform = _iconScale;
+            }
+        }
+        else if (ReferenceEquals(_iconBlock, block))
+        {
+            block.RenderTransform = Transform.Identity;
+            _iconBlock = null;
+        }
+    }
+
+    private static StrokedTextBlock NewGhost(HorizontalAlignment horizontal)
+    {
+        var block = NewText(horizontal, VerticalAlignment.Center);
+        block.Visibility = Visibility.Collapsed;
+        block.IsHitTestVisible = false;
+        return block;
     }
 
     private static int IconPrefixLength(string text)

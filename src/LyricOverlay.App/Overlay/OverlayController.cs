@@ -1,7 +1,10 @@
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
+using LyricOverlay.App.Platform;
 using LyricOverlay.App.Shell;
 using LyricOverlay.Core.Config;
+using LyricOverlay.Core.Interaction;
 using LyricOverlay.Core.Layout;
 using LyricOverlay.Core.Lyrics;
 using LyricOverlay.Core.Playback;
@@ -46,6 +49,11 @@ internal sealed class OverlayController : IDisposable
     private bool _rendering;
     private string? _layoutOverride;
     private long? _lastFrameMs;
+    private readonly IVolumeController? _volumeController;
+    private readonly Core.Media.IMediaSession? _media;
+    private readonly Core.SystemStatus.SystemMetricsMonitor? _metrics;
+    private int _hitIndex = -1;
+    private bool _pressed;
 
     public OverlayController(
         AppConfig config,
@@ -56,8 +64,14 @@ internal sealed class OverlayController : IDisposable
         DisplayMonitor displays,
         RendererRegistry registry,
         Func<(double X, double Y)?> cursor,
-        Func<(string? Process, bool Fullscreen)>? foreground = null)
+        Func<(string? Process, bool Fullscreen)>? foreground = null,
+        IVolumeController? volumeController = null,
+        Core.Media.IMediaSession? media = null,
+        Core.SystemStatus.SystemMetricsMonitor? metrics = null)
     {
+        _volumeController = volumeController;
+        _media = media;
+        _metrics = metrics;
         Config = config;
         _orchestrator = orchestrator;
         _clock = clock;
@@ -67,6 +81,11 @@ internal sealed class OverlayController : IDisposable
         _cursor = cursor;
         _foreground = foreground ?? (() => (null, false));
         _window = new OverlayWindow(registry);
+        // Window-level preview: the Adorners layer (transparent, hit-testable) sits above Canvas as a
+        // sibling, so Canvas-level handlers never see the input. Handlers bail out while editing.
+        _window.PreviewMouseWheel += OnMouseWheel;
+        _window.PreviewMouseLeftButtonDown += OnMouseDown;
+        _window.PreviewMouseLeftButtonUp += OnMouseUp;
 
         _orchestrator.BalloonRequested += (_, message) => BalloonRequested?.Invoke(this, message);
         _orchestrator.TrackApplied += (_, _) => _lyrics = null;
@@ -167,6 +186,7 @@ internal sealed class OverlayController : IDisposable
         else
         {
             _window.Hide();
+            SetInteractive(-1);
             StopRendering();
         }
     }
@@ -180,6 +200,7 @@ internal sealed class OverlayController : IDisposable
 
         _editing = editing;
         _window.ClickThrough = !editing;
+        SetInteractive(-1);
 
         // Rules pause while editing: show the real active layout, fully opaque.
         _fader.Reset();
@@ -258,13 +279,22 @@ internal sealed class OverlayController : IDisposable
         _spectrum.SetDemand(demand.Spectrum, demand.Features);
         _spectrum.Update();
 
+        // 系统指标: sampled off the UI thread only while a visible 系统状态 element needs them.
+        Core.SystemStatus.SystemMetrics? metrics = null;
+        if (_metrics is not null && demand.Metrics)
+        {
+            _metrics.IntervalMs = (long)demand.MetricsIntervalMs;
+            _metrics.HwinfoEnabled = Config.SystemStatus.HwinfoEnabled;
+            metrics = _metrics.Update();
+        }
+
         if (hidden || (_editing && !_editThrottle.TryAdvance(nowMs)))
         {
             return;
         }
 
         var audio = new AudioSnapshot(_spectrum.Frame, _spectrum.IsActive, _spectrum.Features, _volume.Update());
-        var frame = _frames.Next(nowMs / 1000.0, _editing, Snapshot(nowMs), audio, Config.Dynamics);
+        var frame = _frames.Next(nowMs / 1000.0, _editing, Snapshot(nowMs), audio, Config.Dynamics, metrics: metrics);
         _window.Tick(frame, Config.Dynamics);
     }
 
@@ -280,14 +310,36 @@ internal sealed class OverlayController : IDisposable
 
         var hosts = _window.Hosts;
         var bounds = new LayoutRect[hosts.Count];
+        var targets = new LayoutRect[hosts.Count];
+        var anyTarget = false;
         for (var i = 0; i < hosts.Count; i++)
         {
             bounds[i] = hosts[i].IsShown ? hosts[i].Bounds : default;
+            var interactive = hosts[i].IsShown && InteractionTargets.IsInteractive(hosts[i].Element);
+            hosts[i].HitSurface = interactive;
+            if (interactive)
+            {
+                targets[i] = bounds[i];
+                anyTarget = true;
+            }
         }
 
-        var snapshot = new VisibilitySnapshot(process, fullscreen, _orchestrator.IsPlaying, pausedFor, CanvasCursor(rules), bounds);
+        // 交互元素 (ADR 0006): hit-test the cursor; hover dim spares the element that is clickable right now.
+        var cursor = CanvasCursor(rules, anyTarget);
+        var hit = anyTarget && cursor is { } at ? InteractionHitTester.Hit(targets, at.X, at.Y) : -1;
+        var interaction = Config.Interaction;
+        var modifierDown = interaction.Mode == ClickMode.Modifier && hit >= 0 && KeyState.IsDown(interaction.Modifier);
+        var clickable = InteractionPolicy.Decide(false, false, _dimmed, interaction.Mode, modifierDown, hit >= 0);
+
+        var snapshot = new VisibilitySnapshot(process, fullscreen, _orchestrator.IsPlaying, pausedFor, cursor, bounds, clickable ? hit : -1);
         var decision = VisibilityEngine.Evaluate(rules, snapshot);
+
+        // A hiding rule (fullscreen, process list, paused fade) always passes clicks through;
+        // a layout switch rebuilds the hosts, so the hit index is stale until the next frame.
+        var before = DisplayedLayout;
         SetLayoutOverride(decision.LayoutId);
+        var stillClickable = clickable && decision.GlobalOpacity > 0 && ReferenceEquals(before, DisplayedLayout);
+        SetInteractive(stillClickable ? hit : -1, cursor);
 
         // A layout switch can rebuild the hosts; per-element values then restart next frame.
         if (_window.Hosts.Count != decision.PerElementOpacity.Count)
@@ -308,15 +360,148 @@ internal sealed class OverlayController : IDisposable
         return _fader.Global <= 0 && !_fader.Animating;
     }
 
-    /// <summary>Cursor in canvas DIPs, read only when the hover rule is on (PRD: no polling otherwise).</summary>
-    private (double X, double Y)? CanvasCursor(VisibilityRules rules)
+    /// <summary>
+    /// Cursor in canvas DIPs, read only when the hover rule is on or the layout shows an 交互元素
+    /// (PRD: no polling otherwise).
+    /// </summary>
+    private (double X, double Y)? CanvasCursor(VisibilityRules rules, bool interactive)
     {
-        if (!rules.HoverDim || _window.Display is not { } display || _cursor() is not { } cursor)
+        if ((!rules.HoverDim && !interactive) || _window.Display is not { } display || _cursor() is not { } cursor)
         {
             return null;
         }
 
         return (cursor.X - display.WorkArea.Left, cursor.Y - display.WorkArea.Top);
+    }
+
+    /// <summary>Applies the clickable element (−1 for none): window hit-testing plus hover/press feedback.</summary>
+    private void SetInteractive(int index, (double X, double Y)? cursor = null)
+    {
+        _hitIndex = index;
+        _window.Interactive = index >= 0;
+        if (index < 0)
+        {
+            _pressed = false;
+        }
+
+        var hosts = _window.Hosts;
+        for (var i = 0; i < hosts.Count; i++)
+        {
+            if (hosts[i].Renderer is not IInteractiveRenderer renderer)
+            {
+                continue;
+            }
+
+            var hovered = i == index;
+            var overAction = hovered && cursor is { } c
+                && renderer.HitAction(_window.Canvas.TranslatePoint(new Point(c.X, c.Y), renderer.View));
+            renderer.SetPointer(hovered, overAction, overAction && _pressed);
+        }
+    }
+
+    /// <summary>The volume element under the mouse while it is clickable (never in edit mode), with its host.</summary>
+    private (ElementHost Host, VolumeProps Props)? TargetVolume(MouseEventArgs e)
+    {
+        if (_editing || !_window.Interactive || _volumeController is null || _hitIndex < 0 || _hitIndex >= _window.Hosts.Count)
+        {
+            return null;
+        }
+
+        var host = _window.Hosts[_hitIndex];
+        var p = e.GetPosition(_window.Canvas);
+        return host.IsShown && host.Element.Props is VolumeProps props && InteractionHitTester.Hit([host.Bounds], p.X, p.Y) == 0
+            ? (host, props)
+            : null;
+    }
+
+    private void OnMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (TargetVolume(e) is not { } target)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (_volume.Current is { } state && VolumeStep.Apply(state.Level, e.Delta, target.Props.WheelStep) is { } level)
+        {
+            _volumeController!.SetLevel(level);
+            _volume.Invalidate();
+        }
+    }
+
+    /// <summary>The available 媒体按钮 under the mouse while its element is clickable (never in edit mode).</summary>
+    private Core.Config.MediaButtonKind? TargetMediaButton(MouseEventArgs e)
+    {
+        if (_editing || !_window.Interactive || _hitIndex < 0 || _hitIndex >= _window.Hosts.Count)
+        {
+            return null;
+        }
+
+        var host = _window.Hosts[_hitIndex];
+        var p = e.GetPosition(_window.Canvas);
+        return host.IsShown && host.Renderer is Renderers.MediaControlsRenderer renderer && InteractionHitTester.Hit([host.Bounds], p.X, p.Y) == 0
+            ? renderer.ActionAt(e.GetPosition(renderer.View))
+            : null;
+    }
+
+    private void PressMediaButton(Core.Config.MediaButtonKind kind)
+    {
+        switch (kind)
+        {
+            case Core.Config.MediaButtonKind.Previous:
+                _ = _media?.PreviousAsync();
+                break;
+            case Core.Config.MediaButtonKind.PlayPause:
+                _ = _media?.PlayPauseAsync();
+                break;
+            case Core.Config.MediaButtonKind.Next:
+                _ = _media?.NextAsync();
+                break;
+            case Core.Config.MediaButtonKind.Mute:
+                if (_volumeController is not null && _volume.Current is { } state)
+                {
+                    _volumeController.SetMuted(!state.IsMuted);
+                    _volume.Invalidate();
+                }
+
+                break;
+        }
+    }
+
+    private void OnMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (TargetMediaButton(e) is { } button)
+        {
+            e.Handled = true;
+            _pressed = true;
+            PressMediaButton(button);
+            return;
+        }
+
+        if (TargetVolume(e) is not { } target
+            || !target.Props.ClickIconToMute
+            || target.Host.Renderer is not IInteractiveRenderer renderer
+            || !renderer.HitAction(e.GetPosition(renderer.View)))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _pressed = true;
+        if (_volume.Current is { } state)
+        {
+            _volumeController!.SetMuted(!state.IsMuted);
+            _volume.Invalidate();
+        }
+    }
+
+    private void OnMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_pressed)
+        {
+            _pressed = false;
+            e.Handled = !_editing;
+        }
     }
 
     private void SetLayoutOverride(string? layoutId)

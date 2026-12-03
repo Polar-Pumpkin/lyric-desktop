@@ -37,7 +37,8 @@ public sealed class OverlayClock
     private LyricsDocument? _sampleLyrics;
     private double _lastNow = double.NaN;
 
-    public FrameContext Next(double nowSeconds, bool editing, TrackSnapshot playback, AudioSnapshot audio, DynamicsConfig dynamics)
+    public FrameContext Next(double nowSeconds, bool editing, TrackSnapshot playback, AudioSnapshot audio, DynamicsConfig dynamics, DateTime? localTime = null,
+        Core.SystemStatus.SystemMetrics? metrics = null)
     {
         var dt = double.IsNaN(_lastNow) ? FirstFrameSeconds : Math.Clamp(nowSeconds - _lastNow, 0, MaxFrameSeconds);
         _lastNow = nowSeconds;
@@ -80,6 +81,8 @@ public sealed class OverlayClock
             Features = audio.Features ?? AudioFeatures.Idle,
             Breath = breath,
             Pulse = pulse,
+            LocalTime = localTime ?? DateTime.Now,
+            Metrics = metrics,
         };
     }
 }

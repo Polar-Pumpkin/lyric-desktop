@@ -38,6 +38,9 @@ public partial class App : Application
     private InspectorWindow? _inspector;
     private HotkeyService? _hotkeys;
     private ForegroundMonitor? _foreground;
+    private Platform.SmtcMediaSession? _media;
+    private Platform.BuiltinSystemMetricsSource? _systemMetrics;
+    private Platform.HwinfoSharedMemorySource? _hwinfo;
 
     private static string DataFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LyricOverlay");
@@ -104,16 +107,24 @@ public partial class App : Application
         var foreground = _foreground = new ForegroundMonitor();
         foreground.Start();
 
+        var volumeProvider = new CoreAudioVolumeProvider();
+        var media = _media = new Platform.SmtcMediaSession(Dispatcher);
+        _ = media.StartAsync();
+        var systemMetrics = _systemMetrics = new Platform.BuiltinSystemMetricsSource();
+        var hwinfo = _hwinfo = new Platform.HwinfoSharedMemorySource();
         _overlay = new OverlayController(
             config,
             orchestrator,
             clock,
             new SpectrumMonitor(new WasapiLoopbackSource(), clock),
-            new VolumeMonitor(new CoreAudioVolumeProvider(), clock),
+            new VolumeMonitor(volumeProvider, clock),
             _displays,
-            RendererRegistry.CreateDefault(new CoverImageCache(http)),
+            RendererRegistry.CreateDefault(new CoverImageCache(http), media),
             Displays.CursorPosition,
-            () => (foreground.ProcessName, foreground.IsFullscreen));
+            () => (foreground.ProcessName, foreground.IsFullscreen),
+            volumeProvider,
+            media,
+            new Core.SystemStatus.SystemMetricsMonitor(systemMetrics, clock, hwinfo: hwinfo));
 
         _trayIcon = new TrayIcon(TrayState);
         _trayIcon.Invoked += (_, args) => OnTrayCommand(args.Command, args.Argument);
@@ -143,6 +154,8 @@ public partial class App : Application
 
         _displays?.Dispose();
         _foreground?.Dispose();
+        _media?.Dispose();
+        _systemMetrics?.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();
         _instance?.Dispose();
@@ -199,7 +212,8 @@ public partial class App : Application
                     SaveConfig();
                     return ApplyHotkeys(notify: false);
                 },
-                recording => _hotkeys?.SetSuspended(recording, Config.Hotkeys)));
+                recording => _hotkeys?.SetSuspended(recording, Config.Hotkeys)),
+            new HwinfoBridge(() => Config.SystemStatus.HwinfoEnabled, () => _hwinfo?.Read()));
         _inspector.Show();
     }
 

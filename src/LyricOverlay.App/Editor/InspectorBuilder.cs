@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using LyricOverlay.Core.Config;
 using LyricOverlay.Core.Editor;
+using LyricOverlay.Core.SystemStatus;
 using LyricOverlay.Core.Theming;
 using T = LyricOverlay.Core.Config.Theme.TokenNames;
 
@@ -41,13 +42,18 @@ internal sealed class InspectorBuilder
         (T.KaraokeFill, "已唱"), (T.KaraokeRemaining, "未唱"), (T.Shadow, "阴影"),
     };
 
+    internal const string HwinfoUnavailableHint = "请在 HWiNFO 设置中启用『共享内存支持』；免费版 12 小时后会自动关闭，需要重新开启";
+    internal const string HwinfoDisabledHint = "在全局设置「系统状态」中打开「HWiNFO 数据源」后可选择 HWiNFO 读数";
+
     private readonly Func<ResolvedTheme> _theme;
     private readonly Action<ParamSpec, object?, bool> _commit;
+    private readonly HwinfoBridge? _hwinfo;
 
-    public InspectorBuilder(Func<ResolvedTheme> theme, Action<ParamSpec, object?, bool> commit)
+    public InspectorBuilder(Func<ResolvedTheme> theme, Action<ParamSpec, object?, bool> commit, HwinfoBridge? hwinfo = null)
     {
         _theme = theme;
         _commit = commit;
+        _hwinfo = hwinfo;
     }
 
     public InspectorRow Build(InspectorField field)
@@ -62,6 +68,8 @@ internal sealed class InspectorBuilder
             ParamEditor.Font => BuildFont(spec),
             ParamEditor.Text => BuildText(spec),
             ParamEditor.Parts => BuildParts(spec),
+            ParamEditor.EnumList => BuildEnumList(spec),
+            ParamEditor.HwinfoList => BuildHwinfoList(spec),
             _ => BuildNumber(spec),
         };
 
@@ -430,6 +438,291 @@ internal sealed class InspectorBuilder
         {
             shown = f.Mixed ? "" : f.Value as string ?? "";
             box.Text = shown;
+        }));
+    }
+
+    /// <summary>
+    /// Ordered enum list (e.g. 媒体按钮): each row picks a value, moves it up or removes it; "添加" appends
+    /// the first value not yet in the list. Commits a fresh list of <see cref="ParamSpec.ValueType"/>.
+    /// </summary>
+    private (FrameworkElement, Action<InspectorField>) BuildEnumList(ParamSpec spec)
+    {
+        var itemType = spec.ValueType.GetGenericArguments()[0];
+        var options = EnumLabels.Options(itemType).ToList();
+        var panel = new StackPanel();
+        var rows = new StackPanel();
+        var current = new List<object>();
+        Button add = null!;
+
+        void Commit()
+        {
+            var list = (System.Collections.IList)Activator.CreateInstance(spec.ValueType)!;
+            foreach (var value in current)
+            {
+                list.Add(value);
+            }
+
+            _commit(spec, list, false);
+        }
+
+        Button IconButton(string glyph, string tip) => new()
+        {
+            Content = new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 11 },
+            ToolTip = tip,
+            Margin = new Thickness(6, 0, 0, 0),
+            Padding = new Thickness(6, 4, 6, 4),
+        };
+
+        void Rebuild()
+        {
+            rows.Children.Clear();
+            for (var i = 0; i < current.Count; i++)
+            {
+                var index = i;
+                var choice = new ComboBox { MinWidth = 120 };
+                foreach (var (_, label) in options)
+                {
+                    choice.Items.Add(label);
+                }
+
+                choice.SelectedIndex = options.FindIndex(o => Equals(o.Value, current[index]));
+                choice.SelectionChanged += (_, _) =>
+                {
+                    if (!Quiet && choice.SelectedIndex >= 0)
+                    {
+                        current[index] = options[choice.SelectedIndex].Value;
+                        Commit();
+                    }
+                };
+
+                var up = IconButton("", "上移");
+                up.IsEnabled = index > 0;
+                up.Click += (_, _) =>
+                {
+                    (current[index - 1], current[index]) = (current[index], current[index - 1]);
+                    Silently(Rebuild);
+                    Commit();
+                };
+
+                var remove = IconButton("", "移除");
+                remove.Click += (_, _) =>
+                {
+                    current.RemoveAt(index);
+                    Silently(Rebuild);
+                    Commit();
+                };
+
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                row.Children.Add(choice);
+                row.Children.Add(up);
+                row.Children.Add(remove);
+                rows.Children.Add(row);
+            }
+
+            add.IsEnabled = options.Any(o => !current.Contains(o.Value));
+        }
+
+        add = new Button
+        {
+            Content = "添加",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 3, 10, 3),
+        };
+        add.Click += (_, _) =>
+        {
+            var next = options.FirstOrDefault(o => !current.Contains(o.Value));
+            if (next.Value is null)
+            {
+                return;
+            }
+
+            current.Add(next.Value);
+            Silently(Rebuild);
+            Commit();
+        };
+
+        panel.Children.Add(rows);
+        panel.Children.Add(add);
+
+        return (panel, f => Silently(() =>
+        {
+            var next = (f.Value as System.Collections.IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
+            if (!next.SequenceEqual(current) || rows.Children.Count != next.Count)
+            {
+                current = next;
+                Rebuild();
+            }
+        }));
+    }
+
+    /// <summary>
+    /// HWiNFO 指标 list: each row is an editable dropdown of the readings HWiNFO publishes right now (the typed
+    /// text is a case-insensitive label match) plus an optional display label. A hint explains why the list is
+    /// empty when the HWiNFO 数据源 is off or HWiNFO's shared memory is unavailable.
+    /// </summary>
+    private (FrameworkElement, Action<InspectorField>) BuildHwinfoList(ParamSpec spec)
+    {
+        var panel = new StackPanel();
+        var hint = new TextBlock { Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+        var rows = new StackPanel();
+        var current = new List<HwinfoMetric>();
+        IReadOnlyList<HwinfoReading>? readings = null;
+
+        void Refresh()
+        {
+            var enabled = _hwinfo?.Enabled() == true;
+            readings = enabled ? _hwinfo!.Readings() : null;
+            hint.Text = !enabled ? HwinfoDisabledHint : readings is null ? HwinfoUnavailableHint : "";
+            hint.Visibility = hint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void Commit() => _commit(spec, current.Select(m => new HwinfoMetric { Match = m.Match, Label = m.Label }).ToList(), false);
+
+        Button IconButton(string glyph, string tip) => new()
+        {
+            Content = new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 11 },
+            ToolTip = tip,
+            Margin = new Thickness(6, 0, 0, 0),
+            Padding = new Thickness(6, 4, 6, 4),
+        };
+
+        void Fill(ComboBox choice)
+        {
+            choice.Items.Clear();
+            foreach (var reading in readings ?? Array.Empty<HwinfoReading>())
+            {
+                choice.Items.Add(new ComboBoxItem
+                {
+                    Content = reading.Label,
+                    ToolTip = $"{reading.Sensor}: {MetricFormatter.Hwinfo(reading)}",
+                });
+            }
+        }
+
+        void Rebuild()
+        {
+            rows.Children.Clear();
+            for (var i = 0; i < current.Count; i++)
+            {
+                var index = i;
+                var choice = new ComboBox { IsEditable = true, Width = 150, MaxDropDownHeight = 280, ToolTip = "HWiNFO 读数（按名称匹配，不区分大小写）" };
+                Fill(choice);
+                choice.Text = current[index].Match;
+
+                void CommitMatch()
+                {
+                    var text = choice.Text.Trim();
+                    if (!Quiet && text != current[index].Match)
+                    {
+                        current[index].Match = text;
+                        Commit();
+                    }
+                }
+
+                choice.DropDownOpened += (_, _) => Silently(() =>
+                {
+                    var text = choice.Text;
+                    Refresh();
+                    Fill(choice);
+                    choice.Text = text;
+                });
+                choice.SelectionChanged += (_, _) =>
+                {
+                    if (choice.SelectedItem is ComboBoxItem { Content: string label })
+                    {
+                        choice.Text = label;
+                        CommitMatch();
+                    }
+                };
+                choice.LostFocus += (_, _) => CommitMatch();
+                choice.KeyDown += (_, e) =>
+                {
+                    if (e.Key == System.Windows.Input.Key.Enter)
+                    {
+                        CommitMatch();
+                        e.Handled = true;
+                    }
+                };
+
+                var label = new TextBox { Width = 64, Margin = new Thickness(6, 0, 0, 0), Text = current[index].Label, ToolTip = "显示名称（留空则使用读数名称）" };
+                void CommitLabel()
+                {
+                    if (!Quiet && label.Text != current[index].Label)
+                    {
+                        current[index].Label = label.Text;
+                        Commit();
+                    }
+                }
+
+                label.LostFocus += (_, _) => CommitLabel();
+                label.KeyDown += (_, e) =>
+                {
+                    if (e.Key == System.Windows.Input.Key.Enter)
+                    {
+                        CommitLabel();
+                        e.Handled = true;
+                    }
+                };
+
+                var up = IconButton("\uE74A", "上移");
+                up.IsEnabled = index > 0;
+                up.Click += (_, _) =>
+                {
+                    (current[index - 1], current[index]) = (current[index], current[index - 1]);
+                    Silently(Rebuild);
+                    Commit();
+                };
+
+                var remove = IconButton("\uE711", "移除");
+                remove.Click += (_, _) =>
+                {
+                    current.RemoveAt(index);
+                    Silently(Rebuild);
+                    Commit();
+                };
+
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+                row.Children.Add(choice);
+                row.Children.Add(label);
+                row.Children.Add(up);
+                row.Children.Add(remove);
+                rows.Children.Add(row);
+            }
+        }
+
+        var add = new Button
+        {
+            Content = "添加",
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 3, 10, 3),
+        };
+        add.Click += (_, _) =>
+        {
+            Refresh();
+            var used = current.Select(m => m.Match).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var next = readings?.FirstOrDefault(r => !used.Contains(r.Label))?.Label ?? "";
+            current.Add(new HwinfoMetric { Match = next });
+            Silently(Rebuild);
+            Commit();
+        };
+
+        panel.Children.Add(hint);
+        panel.Children.Add(rows);
+        panel.Children.Add(add);
+
+        return (panel, f => Silently(() =>
+        {
+            Refresh();
+            var next = (f.Value as IEnumerable<HwinfoMetric> ?? Array.Empty<HwinfoMetric>())
+                .Select(m => new HwinfoMetric { Match = m.Match, Label = m.Label })
+                .ToList();
+            var same = next.Count == current.Count
+                && next.Zip(current, (a, b) => a.Match == b.Match && a.Label == b.Label).All(x => x);
+            if (!same || rows.Children.Count != next.Count)
+            {
+                current = next;
+                Rebuild();
+            }
         }));
     }
 

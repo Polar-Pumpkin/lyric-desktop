@@ -12,6 +12,9 @@ public static class ElementCatalog
         ElementType.Karaoke,
         ElementType.Volume,
         ElementType.Spectrum,
+        ElementType.Clock,
+        ElementType.MediaControls,
+        ElementType.SystemStatus,
     };
 
     public static string DisplayName(this ElementType type) => type switch
@@ -23,6 +26,9 @@ public static class ElementCatalog
         ElementType.Karaoke => "卡拉 OK",
         ElementType.Volume => "音量",
         ElementType.Spectrum => "频谱",
+        ElementType.Clock => "时钟",
+        ElementType.MediaControls => "媒体控制",
+        ElementType.SystemStatus => "系统状态",
         _ => "未知",
     };
 
@@ -35,6 +41,9 @@ public static class ElementCatalog
         ElementType.Karaoke => "karaoke",
         ElementType.Volume => "volume",
         ElementType.Spectrum => "spectrum",
+        ElementType.Clock => "clock",
+        ElementType.MediaControls => "media-controls",
+        ElementType.SystemStatus => "system-status",
         _ => "unknown",
     };
 
@@ -48,6 +57,9 @@ public static class ElementCatalog
         ElementType.Karaoke => "\uE720",
         ElementType.Volume => "\uE767",
         ElementType.Spectrum => "\uE9D2",
+        ElementType.Clock => "\uE823",
+        ElementType.MediaControls => "\uE768",
+        ElementType.SystemStatus => "\uE9D9",
         _ => "\uE897",
     };
 
@@ -60,6 +72,9 @@ public static class ElementCatalog
         ElementType.Karaoke => typeof(KaraokeProps),
         ElementType.Volume => typeof(VolumeProps),
         ElementType.Spectrum => typeof(SpectrumProps),
+        ElementType.Clock => typeof(ClockProps),
+        ElementType.MediaControls => typeof(MediaControlsProps),
+        ElementType.SystemStatus => typeof(SystemStatusProps),
         _ => typeof(UnknownProps),
     };
 
@@ -75,12 +90,16 @@ public static class ElementCatalog
         ElementType.Karaoke => new() { Anchor = Anchor.Bottom, OffsetY = -0.32, Width = 1400 },
         ElementType.Volume => new() { Anchor = Anchor.Bottom, OffsetY = -0.09, Width = 200 },
         ElementType.Spectrum => new() { Anchor = Anchor.Bottom, OffsetY = -0.01, Width = 480, Height = 120 },
+        ElementType.Clock => new() { Anchor = Anchor.TopLeft, OffsetX = 0.02, OffsetY = 0.04, Width = 320 },
+        ElementType.MediaControls => new() { Anchor = Anchor.Bottom, OffsetY = -0.04, Width = 132 },
+        ElementType.SystemStatus => new() { Anchor = Anchor.TopRight, OffsetX = -0.02, OffsetY = 0.30, Width = 760 },
         _ => new(),
     };
 
     /// <summary>True when the type sizes its height from content (frame height is ignored).</summary>
     public static bool AutoHeight(ElementType type)
-        => type is ElementType.TitleArtist or ElementType.Progress or ElementType.Karaoke or ElementType.Volume;
+        => type is ElementType.TitleArtist or ElementType.Progress or ElementType.Karaoke or ElementType.Volume or ElementType.Clock
+            or ElementType.SystemStatus;
 
     public static Element Create(ElementType type, IEnumerable<string> existingIds)
     {

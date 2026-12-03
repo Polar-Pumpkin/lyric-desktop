@@ -13,10 +13,12 @@ public static class ConfigNormalizer
         config.Themes ??= new();
         config.Hotkeys ??= new();
         config.Visibility ??= new();
+        config.Interaction ??= new();
         config.Connection ??= new();
         config.Lyrics ??= new();
         config.Dynamics ??= new();
         config.General ??= new();
+        config.SystemStatus ??= new();
 
         config.Layouts.RemoveAll(l => l is null);
         if (config.Layouts.Count == 0)
@@ -52,6 +54,8 @@ public static class ConfigNormalizer
 
         NormalizeHotkeys(config.Hotkeys);
         NormalizeVisibility(config.Visibility);
+        config.Interaction.Mode = DefinedOr(config.Interaction.Mode, ClickMode.Hover);
+        config.Interaction.Modifier = DefinedOr(config.Interaction.Modifier, ClickModifier.Ctrl);
 
         var c = config.Connection;
         c.Mode = DefinedOr(c.Mode, ConnectionMode.Auto);
@@ -121,6 +125,42 @@ public static class ConfigNormalizer
             ratio.Parts = ratio.Parts is null
                 ? ((RatioProps)defaults).Parts
                 : ratio.Parts.Where(p => p is not null && Enum.IsDefined(p.Kind) && Enum.IsDefined(p.Placement)).ToList();
+        }
+
+        if (element.Props is MediaControlsProps media)
+        {
+            // Unknown 媒体按钮 kinds (e.g. from a newer version) are dropped, order is kept.
+            media.Buttons = media.Buttons is null
+                ? ((MediaControlsProps)defaults).Buttons
+                : media.Buttons.Where(b => Enum.IsDefined(b)).ToList();
+        }
+
+        if (element.Props is SystemStatusProps status)
+        {
+            // Unknown 系统指标 kinds are dropped (also by the converter), duplicates removed, order kept.
+            status.Metrics = status.Metrics is null
+                ? ((SystemStatusProps)defaults).Metrics
+                : status.Metrics.Where(m => Enum.IsDefined(m)).Distinct().ToList();
+            status.RefreshMs = double.IsFinite(status.RefreshMs)
+                ? Math.Clamp(status.RefreshMs, SystemStatusProps.MinRefreshMs, SystemStatusProps.MaxRefreshMs)
+                : ((SystemStatusProps)defaults).RefreshMs;
+            status.Spacing = double.IsFinite(status.Spacing) ? Math.Clamp(status.Spacing, 0, 200) : ((SystemStatusProps)defaults).Spacing;
+            status.LabelColor ??= ((SystemStatusProps)defaults).LabelColor;
+            status.HwinfoMetrics = status.HwinfoMetrics is null
+                ? new()
+                : status.HwinfoMetrics.Where(m => m is not null).ToList();
+            foreach (var metric in status.HwinfoMetrics)
+            {
+                metric.Match = metric.Match?.Trim() ?? "";
+                metric.Label ??= "";
+            }
+
+            status.CpuLabel ??= "";
+            status.MemoryLabel ??= "";
+            status.GpuLoadLabel ??= "";
+            status.GpuMemoryLabel ??= "";
+            status.NetDownLabel ??= "";
+            status.NetUpLabel ??= "";
         }
 
         var template = new Element { Type = element.Type, Props = defaults };

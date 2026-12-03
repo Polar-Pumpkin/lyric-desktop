@@ -103,4 +103,26 @@ public class ConfigNormalizerTests
             }
         }
     }
+
+    // Regression: Props.CpuLabel (string) defaulted to the Number editor, and the inspector
+    // crashed with FormatException converting "" to double when a SystemStatus element was added.
+    [Fact]
+    public void NumericEditorsBindNumericProperties()
+    {
+        var numeric = new[]
+        {
+            typeof(double), typeof(float), typeof(int), typeof(long), typeof(short), typeof(byte), typeof(decimal),
+        };
+        var specs = ElementCatalog.All.SelectMany(ParamSchema.For).Concat(GlobalSchema.All);
+        foreach (var spec in specs)
+        {
+            if (spec.Editor is not (ParamEditor.Number or ParamEditor.Slider))
+            {
+                continue;
+            }
+
+            var type = Nullable.GetUnderlyingType(spec.ValueType) ?? spec.ValueType;
+            Assert.True(numeric.Contains(type), $"{spec.Path} uses {spec.Editor} but is {type.Name}");
+        }
+    }
 }

@@ -32,11 +32,33 @@ internal enum CLSCTX : uint
 /// state, unrelated to any player's internal volume. Reads fail as null (no device, device
 /// unplugged, COM errors) so the element hides instead of showing stale values.
 /// </summary>
-public sealed class CoreAudioVolumeProvider : IVolumeProvider
+public sealed class CoreAudioVolumeProvider : IVolumeProvider, IVolumeController
 {
     private readonly MMDeviceEnumerator _enumerator = new();
 
-    public VolumeState? Read()
+    public VolumeState? Read() => WithEndpoint(endpoint =>
+    {
+        endpoint.GetMasterVolumeLevelScalar(out var level);
+        endpoint.GetMute(out var muted);
+        return (VolumeState?)new VolumeState(level, muted);
+    });
+
+    public void SetLevel(double level) => WithEndpoint(endpoint =>
+    {
+        var context = Guid.Empty;
+        endpoint.SetMasterVolumeLevelScalar((float)Math.Clamp(level, 0, 1), ref context);
+        return (VolumeState?)null;
+    });
+
+    public void SetMuted(bool muted) => WithEndpoint(endpoint =>
+    {
+        var context = Guid.Empty;
+        endpoint.SetMute(muted, ref context);
+        return (VolumeState?)null;
+    });
+
+    /// <summary>Runs <paramref name="action"/> on the default render endpoint; COM failures yield null.</summary>
+    private VolumeState? WithEndpoint(Func<IAudioEndpointVolume, VolumeState?> action)
     {
         IMMDevice? device = null;
         object? endpointObject = null;
@@ -45,10 +67,7 @@ public sealed class CoreAudioVolumeProvider : IVolumeProvider
             ((IMMDeviceEnumerator)_enumerator).GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eConsole, out device);
             var iid = typeof(IAudioEndpointVolume).GUID;
             device.Activate(ref iid, CLSCTX.CLSCTX_ALL, IntPtr.Zero, out endpointObject);
-            var endpoint = (IAudioEndpointVolume)endpointObject;
-            endpoint.GetMasterVolumeLevelScalar(out var level);
-            endpoint.GetMute(out var muted);
-            return new VolumeState(level, muted);
+            return action((IAudioEndpointVolume)endpointObject);
         }
         catch (Exception e) when (e is COMException or InvalidCastException or NullReferenceException)
         {
